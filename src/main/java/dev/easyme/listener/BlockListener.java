@@ -56,6 +56,13 @@ public final class BlockListener implements Listener {
         this.effects = effects;
     }
 
+    private boolean canPlayerAccess(Player player, MENetwork network) {
+        if (!plugin.getConfig().getBoolean("network.require-trust", false)) {
+            return true;
+        }
+        return network.canAccess(player.getUniqueId()) || player.hasPermission("easyme.admin");
+    }
+
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBlockPlace(BlockPlaceEvent event) {
         Player player = event.getPlayer();
@@ -84,7 +91,7 @@ public final class BlockListener implements Listener {
                 return;
             }
             MENetwork network = netOpt.get();
-            if (!network.canAccess(player.getUniqueId()) && !player.hasPermission("easyme.admin")) {
+            if (!canPlayerAccess(player, network)) {
                 event.setCancelled(true);
                 player.sendActionBar(ItemFactory.text("You do not have access to that ME Network.", NamedTextColor.RED));
                 return;
@@ -164,7 +171,7 @@ public final class BlockListener implements Listener {
             }
             if (netOpt.isPresent()) {
                 MENetwork network = netOpt.get();
-                if (!network.canAccess(player.getUniqueId()) && !player.hasPermission("easyme.admin")) {
+                if (!canPlayerAccess(player, network)) {
                     event.setCancelled(true);
                     player.sendActionBar(ItemFactory.text("You do not have permission to break this ME Drive Bay.", NamedTextColor.RED));
                     return;
@@ -269,7 +276,7 @@ public final class BlockListener implements Listener {
                             return;
                         }
                         MENetwork network = netOpt.get();
-                        if (!network.canAccess(player.getUniqueId()) && !player.hasPermission("easyme.admin")) {
+                        if (!canPlayerAccess(player, network)) {
                             player.sendActionBar(ItemFactory.text("You are not trusted on this ME Network.", NamedTextColor.RED));
                             return;
                         }
@@ -290,7 +297,7 @@ public final class BlockListener implements Listener {
                             return;
                         }
                         MENetwork network = netOpt.get();
-                        if (!network.canAccess(player.getUniqueId()) && !player.hasPermission("easyme.admin")) {
+                        if (!canPlayerAccess(player, network)) {
                             player.sendActionBar(ItemFactory.text("You are not trusted on this ME Network.", NamedTextColor.RED));
                             return;
                         }
@@ -308,7 +315,7 @@ public final class BlockListener implements Listener {
                         return;
                     }
                     MENetwork network = netOpt.get();
-                    if (!network.canAccess(player.getUniqueId()) && !player.hasPermission("easyme.admin")) {
+                    if (!canPlayerAccess(player, network)) {
                         player.sendActionBar(ItemFactory.text("You are not trusted on this ME Network.", NamedTextColor.RED));
                         return;
                     }
@@ -339,7 +346,7 @@ public final class BlockListener implements Listener {
                 return;
             }
             MENetwork network = netOpt.get();
-            if (!network.canAccess(player.getUniqueId()) && !player.hasPermission("easyme.admin")) {
+            if (!canPlayerAccess(player, network)) {
                 player.sendActionBar(ItemFactory.text("You are not trusted on this ME Network.", NamedTextColor.RED));
                 return;
             }

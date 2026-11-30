@@ -8,6 +8,7 @@ public final class MEKeys {
     public final NamespacedKey driveUuid;
     public final NamespacedKey driveTier;
     public final NamespacedKey linkedNetwork;
+    public final NamespacedKey autoRestock;
     private final Plugin plugin;
 
     public MEKeys(Plugin plugin) {
@@ -16,6 +17,7 @@ public final class MEKeys {
         this.driveUuid = new NamespacedKey(plugin, "me_drive_uuid");
         this.driveTier = new NamespacedKey(plugin, "me_drive_tier");
         this.linkedNetwork = new NamespacedKey(plugin, "me_linked_network");
+        this.autoRestock = new NamespacedKey(plugin, "me_auto_restock");
     }
 
     /**

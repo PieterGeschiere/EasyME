@@ -288,7 +288,8 @@ public final class GuiManager implements Listener {
             return;
         }
         MENetwork network = netOpt.get();
-        if (!network.canAccess(player.getUniqueId()) && !player.hasPermission("easyme.admin")) {
+        boolean requireTrust = plugin.getConfig().getBoolean("network.require-trust", false);
+        if (requireTrust && !network.canAccess(player.getUniqueId()) && !player.hasPermission("easyme.admin")) {
             // Trust was revoked while the GUI was open.
             event.setCancelled(true);
             player.closeInventory();

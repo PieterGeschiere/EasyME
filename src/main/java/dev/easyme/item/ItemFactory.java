@@ -235,10 +235,41 @@ public final class ItemFactory {
             lore.add(text("Status: ", NamedTextColor.GRAY)
                     .append(text("Unlinked", NamedTextColor.RED)));
         }
+        if (wireless && isAutoRestockEnabled(item)) {
+            lore.add(text("Auto-Restock: ", NamedTextColor.GRAY)
+                    .append(text("ON", NamedTextColor.GREEN)));
+        }
         lore.add(Component.empty());
         lore.add(text("Shift-right-click an ME Drive Bay to link.", NamedTextColor.DARK_GRAY));
+        if (wireless) {
+            lore.add(text("Shift-left-click to toggle Auto-Restock (FreeRPG).", NamedTextColor.DARK_GRAY));
+        }
         meta.lore(lore);
         item.setItemMeta(meta);
+    }
+
+    public boolean isAutoRestockEnabled(ItemStack item) {
+        if (item == null || item.getType().isAir() || !item.hasItemMeta()) {
+            return false;
+        }
+        Byte flag = item.getItemMeta().getPersistentDataContainer().get(keys.autoRestock, PersistentDataType.BYTE);
+        return flag != null && flag == 1;
+    }
+
+    public void setAutoRestockEnabled(ItemStack item, boolean enabled) {
+        ItemMeta meta = item.getItemMeta();
+        if (meta == null) {
+            return;
+        }
+        PersistentDataContainer pdc = meta.getPersistentDataContainer();
+        if (enabled) {
+            pdc.set(keys.autoRestock, PersistentDataType.BYTE, (byte) 1);
+        } else {
+            pdc.remove(keys.autoRestock);
+        }
+        item.setItemMeta(meta);
+        String linked = getLinkedNetwork(item).orElse(null);
+        updateLinkLore(item, linked, true);
     }
 
     public Optional<MEItemType> getItemType(ItemStack item) {

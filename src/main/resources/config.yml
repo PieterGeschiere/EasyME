@@ -26,6 +26,8 @@ network:
   wireless-cross-dimension: false
   # Keep a Terminal's linked network_id in its PDC when broken
   retain-link-on-break: true
+  # Lock ME Networks to owner + trusted players only (false = anyone can access/use/break any ME system)
+  require-trust: false
 
 # Performance & Persistence
 persistence:
@@ -36,6 +38,13 @@ persistence:
 effects:
   sounds: true
   particles: true
+
+# Optional Plugin Integrations
+integrations:
+  freerpg:
+    # Unlocks Wireless Terminal Building Auto-Restock once a player reaches the Building level below
+    enabled: true
+    auto-restock-building-level: 100
 
 # Dropped Storage Drives / Range Boosters / Dimensional Cards are always immune to fire, lava, explosions and the void.
 protection:

@@ -4,8 +4,10 @@ import dev.easyme.command.EasyMECommand;
 import dev.easyme.db.DatabaseManager;
 import dev.easyme.effect.MEEffects;
 import dev.easyme.gui.GuiManager;
+import dev.easyme.integration.FreeRpgHook;
 import dev.easyme.item.ItemFactory;
 import dev.easyme.item.MEKeys;
+import dev.easyme.listener.AutoRestockListener;
 import dev.easyme.listener.BlockListener;
 import dev.easyme.listener.ChatInputListener;
 import dev.easyme.listener.DriveItemProtectionListener;
@@ -28,6 +30,7 @@ public final class EasyMEPlugin extends JavaPlugin {
         MEKeys keys = new MEKeys(this);
         ItemFactory itemFactory = new ItemFactory(keys);
         MEEffects effects = new MEEffects(this);
+        FreeRpgHook freeRpgHook = new FreeRpgHook(this);
 
         this.databaseManager = new DatabaseManager(getDataFolder(), getConfig(), getLogger());
         this.networkManager = new NetworkManager(this, databaseManager, keys, itemFactory);
@@ -46,6 +49,7 @@ public final class EasyMEPlugin extends JavaPlugin {
                 this, itemFactory, getConfig().getBoolean("protection.dropped-items-never-despawn", true));
         pm.registerEvents(itemProtection, this);
         itemProtection.startRescueTask();
+        pm.registerEvents(new AutoRestockListener(this, freeRpgHook, networkManager, itemFactory, guiManager, effects), this);
 
         PluginCommand cmd = getCommand("easyme");
         if (cmd != null) {

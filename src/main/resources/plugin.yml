@@ -4,6 +4,7 @@ main: dev.easyme.EasyMEPlugin
 api-version: '26.3'
 description: Zero-cable Applied Energistics-inspired storage network plugin for PaperMC 26.3
 authors: [EasyME]
+softdepend: [FreeRPG]
 libraries:
   - org.mariadb.jdbc:mariadb-java-client:3.5.3
   - com.mysql:mysql-connector-j:9.2.0
