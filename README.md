@@ -58,6 +58,7 @@ All recipes are shaped 3×3 crafting table recipes:
 
 | Command | Description | Permission |
 | --- | --- | --- |
+| `/easyme guide` *(or `/easyme help` / `/easyme`)* | Open the in-game interactive EasyME Recipe & Quick-Start Guide GUI | `easyme.use` |
 | `/easyme give <player> <item>` | Give an EasyME block, terminal, or storage drive | `easyme.admin` |
 | `/easyme drives [orphaned\|all]` | List unmounted/orphaned (or all) drives with clickable recovery suggestions | `easyme.admin` |
 | `/easyme recover <uuid_prefix> [player] [--force]` | Re-issue a Storage Drive item by UUID or prefix (`--force` detaches a mounted drive) | `easyme.admin` |

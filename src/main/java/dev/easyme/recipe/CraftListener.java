@@ -16,6 +16,7 @@ import org.bukkit.event.block.CrafterCraftEvent;
 import org.bukkit.event.inventory.ClickType;
 import org.bukkit.event.inventory.CraftItemEvent;
 import org.bukkit.event.inventory.PrepareItemCraftEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.CraftingInventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.Recipe;
@@ -34,6 +35,11 @@ public final class CraftListener implements Listener {
         this.itemFactory = itemFactory;
         this.networkManager = networkManager;
         this.effects = effects;
+    }
+
+    @EventHandler
+    public void onPlayerJoin(PlayerJoinEvent event) {
+        event.getPlayer().discoverRecipes(recipeManager.allKeys());
     }
 
     @EventHandler(priority = EventPriority.HIGH)

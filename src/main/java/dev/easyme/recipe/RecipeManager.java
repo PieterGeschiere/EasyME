@@ -6,8 +6,10 @@ import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
 import org.bukkit.inventory.ShapedRecipe;
+import org.bukkit.inventory.recipe.CraftingBookCategory;
 import org.bukkit.plugin.Plugin;
 
+import java.util.List;
 import java.util.Map;
 
 public final class RecipeManager {
@@ -66,6 +68,20 @@ public final class RecipeManager {
                 || upgradeRecipes.containsKey(recipeKey));
     }
 
+    public List<NamespacedKey> allKeys() {
+        return List.of(
+                driveBayKey,
+                terminalKey,
+                wirelessTerminalKey,
+                drive16kKey,
+                drive64kKey,
+                drive256kKey,
+                drive1mKey,
+                rangeBoosterKey,
+                dimensionalCardKey
+        );
+    }
+
     public void registerAll() {
         registerDriveBay();
         registerTerminal();
@@ -92,6 +108,7 @@ public final class RecipeManager {
 
     private void registerDriveBay() {
         ShapedRecipe recipe = new ShapedRecipe(driveBayKey, itemFactory.createDriveBay());
+        recipe.setCategory(CraftingBookCategory.REDSTONE);
         recipe.shape("IRI", "ICI", "IDI");
         recipe.setIngredient('I', Material.IRON_INGOT);
         recipe.setIngredient('R', Material.REDSTONE_BLOCK);
@@ -102,6 +119,7 @@ public final class RecipeManager {
 
     private void registerTerminal() {
         ShapedRecipe recipe = new ShapedRecipe(terminalKey, itemFactory.createTerminal(null));
+        recipe.setCategory(CraftingBookCategory.REDSTONE);
         recipe.shape("IGI", "RTR", "IEI");
         recipe.setIngredient('I', Material.IRON_INGOT);
         recipe.setIngredient('G', Material.GLASS_PANE);
@@ -113,6 +131,7 @@ public final class RecipeManager {
 
     private void registerWirelessTerminal() {
         ShapedRecipe recipe = new ShapedRecipe(wirelessTerminalKey, itemFactory.createWirelessTerminal(null));
+        recipe.setCategory(CraftingBookCategory.EQUIPMENT);
         recipe.shape(" E ", "ITI", " R ");
         recipe.setIngredient('E', Material.ENDER_EYE);
         recipe.setIngredient('I', Material.IRON_INGOT);
@@ -123,6 +142,7 @@ public final class RecipeManager {
 
     private void registerDrive16k() {
         ShapedRecipe recipe = new ShapedRecipe(drive16kKey, itemFactory.createRecipePreviewDrive(DriveTier.TIER_16K));
+        recipe.setCategory(CraftingBookCategory.MISC);
         recipe.shape("GRG", "RCR", "III");
         recipe.setIngredient('G', Material.GLASS);
         recipe.setIngredient('R', Material.REDSTONE);
@@ -133,6 +153,7 @@ public final class RecipeManager {
 
     private void registerDrive64k() {
         ShapedRecipe recipe = new ShapedRecipe(drive64kKey, itemFactory.createRecipePreviewDrive(DriveTier.TIER_64K));
+        recipe.setCategory(CraftingBookCategory.MISC);
         recipe.shape("RGR", "GDG", "RGR");
         recipe.setIngredient('R', Material.REDSTONE);
         recipe.setIngredient('G', Material.GOLD_INGOT);
@@ -142,6 +163,7 @@ public final class RecipeManager {
 
     private void registerDrive256k() {
         ShapedRecipe recipe = new ShapedRecipe(drive256kKey, itemFactory.createRecipePreviewDrive(DriveTier.TIER_256K));
+        recipe.setCategory(CraftingBookCategory.MISC);
         recipe.shape("LDL", "DCD", "LDL");
         recipe.setIngredient('L', Material.GLOWSTONE);
         recipe.setIngredient('D', Material.DIAMOND);
@@ -151,6 +173,7 @@ public final class RecipeManager {
 
     private void registerDrive1m() {
         ShapedRecipe recipe = new ShapedRecipe(drive1mKey, itemFactory.createRecipePreviewDrive(DriveTier.TIER_1M));
+        recipe.setCategory(CraftingBookCategory.MISC);
         recipe.shape("ANA", "DCD", "ASA");
         recipe.setIngredient('A', Material.AMETHYST_SHARD);
         recipe.setIngredient('N', Material.NETHERITE_INGOT);
@@ -162,6 +185,7 @@ public final class RecipeManager {
 
     private void registerRangeBooster() {
         ShapedRecipe recipe = new ShapedRecipe(rangeBoosterKey, itemFactory.createRangeBooster(1));
+        recipe.setCategory(CraftingBookCategory.REDSTONE);
         recipe.shape("NEN", "SBS", "NRN");
         recipe.setIngredient('N', Material.NETHERITE_SCRAP);
         recipe.setIngredient('E', Material.ENDER_EYE);
@@ -173,6 +197,7 @@ public final class RecipeManager {
 
     private void registerDimensionalCard() {
         ShapedRecipe recipe = new ShapedRecipe(dimensionalCardKey, itemFactory.createDimensionalCard());
+        recipe.setCategory(CraftingBookCategory.REDSTONE);
         recipe.shape("NSN", "CBC", "NSN");
         recipe.setIngredient('N', Material.NETHERITE_INGOT);
         recipe.setIngredient('S', Material.NETHER_STAR);

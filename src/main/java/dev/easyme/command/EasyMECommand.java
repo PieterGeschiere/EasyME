@@ -52,16 +52,35 @@ public final class EasyMECommand implements CommandExecutor, TabCompleter {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        if (!sender.hasPermission("easyme.admin")) {
-            sender.sendMessage(ItemFactory.text("You do not have permission to use this command.", NamedTextColor.RED));
-            return true;
-        }
         if (args.length == 0) {
-            sender.sendMessage(ItemFactory.text("Usage: /easyme <give|drives|recover|reload|info>", NamedTextColor.YELLOW));
+            if (sender instanceof Player player && sender.hasPermission("easyme.use")) {
+                guiManager.openGuide(player);
+                return true;
+            }
+            sender.sendMessage(ItemFactory.text("Usage: /easyme <guide|help|give|drives|recover|reload|info>", NamedTextColor.YELLOW));
             return true;
         }
 
-        switch (args[0].toLowerCase(Locale.ROOT)) {
+        String sub = args[0].toLowerCase(Locale.ROOT);
+        if (sub.equals("guide") || sub.equals("help")) {
+            if (!sender.hasPermission("easyme.use")) {
+                sender.sendMessage(ItemFactory.text("You do not have permission to use EasyME.", NamedTextColor.RED));
+                return true;
+            }
+            if (!(sender instanceof Player player)) {
+                sender.sendMessage(ItemFactory.text("Only players can open the EasyME Guide GUI.", NamedTextColor.YELLOW));
+                return true;
+            }
+            guiManager.openGuide(player);
+            return true;
+        }
+
+        if (!sender.hasPermission("easyme.admin")) {
+            sender.sendMessage(ItemFactory.text("You do not have permission to use this command. Try /easyme guide.", NamedTextColor.RED));
+            return true;
+        }
+
+        switch (sub) {
             case "reload" -> {
                 plugin.reloadConfig();
                 int flushInterval = plugin.getConfig().getInt("persistence.flush-interval-seconds", 5);
@@ -83,7 +102,7 @@ public final class EasyMECommand implements CommandExecutor, TabCompleter {
             case "drives" -> handleDrivesList(sender, args);
             case "recover" -> handleRecover(sender, args);
             default -> sender.sendMessage(ItemFactory.text(
-                    "Unknown subcommand. Usage: /easyme <give|drives|recover|reload|info>", NamedTextColor.RED));
+                    "Unknown subcommand. Usage: /easyme <guide|help|give|drives|recover|reload|info>", NamedTextColor.RED));
         }
         return true;
     }
@@ -262,13 +281,20 @@ public final class EasyMECommand implements CommandExecutor, TabCompleter {
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
-        if (!sender.hasPermission("easyme.admin")) {
+        boolean isAdmin = sender.hasPermission("easyme.admin");
+        if (!isAdmin && !sender.hasPermission("easyme.use")) {
             return List.of();
         }
         if (args.length == 1) {
-            return List.of("give", "drives", "recover", "reload", "info").stream()
+            List<String> subs = isAdmin
+                    ? List.of("guide", "help", "give", "drives", "recover", "reload", "info")
+                    : List.of("guide", "help");
+            return subs.stream()
                     .filter(s -> s.startsWith(args[0].toLowerCase(Locale.ROOT)))
                     .toList();
+        }
+        if (!isAdmin) {
+            return List.of();
         }
         String sub = args[0].toLowerCase(Locale.ROOT);
         if (args.length == 2) {

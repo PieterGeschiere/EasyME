@@ -35,6 +35,7 @@ public final class EasyMEPlugin extends JavaPlugin {
 
         this.recipeManager = new RecipeManager(this, itemFactory);
         this.recipeManager.registerAll();
+        getServer().getOnlinePlayers().forEach(p -> p.discoverRecipes(this.recipeManager.allKeys()));
 
         PluginManager pm = getServer().getPluginManager();
         pm.registerEvents(guiManager, this);

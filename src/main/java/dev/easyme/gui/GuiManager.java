@@ -43,6 +43,7 @@ public final class GuiManager implements Listener {
     private final DriveBayGui driveBayGui;
     private final TerminalGui terminalGui;
     private final TrustManagerGui trustManagerGui;
+    private final GuideGui guideGui;
 
     private final Map<UUID, TerminalSession> terminalSessions = new HashMap<>();
     private final Map<UUID, List<UUID>> trustSlots = new HashMap<>();
@@ -57,6 +58,11 @@ public final class GuiManager implements Listener {
         this.driveBayGui = new DriveBayGui(itemFactory);
         this.terminalGui = new TerminalGui(networkManager);
         this.trustManagerGui = new TrustManagerGui();
+        this.guideGui = new GuideGui(itemFactory);
+    }
+
+    public void openGuide(Player player) {
+        player.openInventory(guideGui.createIndex());
     }
 
     // -------------------------------------------------------------------------
@@ -257,6 +263,24 @@ public final class GuiManager implements Listener {
             return;
         }
 
+        // Read-only Guide / Recipe Viewer GUIs (no network required)
+        if (holder.type() == MEGuiHolder.GuiType.GUIDE_INDEX || holder.type() == MEGuiHolder.GuiType.GUIDE_RECIPE) {
+            event.setCancelled(true);
+            int rawSlot = event.getRawSlot();
+            if (holder.type() == MEGuiHolder.GuiType.GUIDE_INDEX
+                    && rawSlot >= GuideGui.ITEM_SLOT_START && rawSlot <= GuideGui.ITEM_SLOT_END) {
+                int idx = rawSlot - GuideGui.ITEM_SLOT_START;
+                if (idx < guideGui.entryCount()) {
+                    effects.playSortCycle(player);
+                    player.openInventory(guideGui.createRecipeView(idx));
+                }
+            } else if (holder.type() == MEGuiHolder.GuiType.GUIDE_RECIPE && rawSlot == GuideGui.SLOT_BACK) {
+                effects.playScroll(player, true);
+                player.openInventory(guideGui.createIndex());
+            }
+            return;
+        }
+
         Optional<MENetwork> netOpt = networkManager.getNetwork(holder.networkId());
         if (netOpt.isEmpty()) {
             event.setCancelled(true);
@@ -275,6 +299,7 @@ public final class GuiManager implements Listener {
             case DRIVE_BAY -> handleDriveBayClick(event, player, network);
             case TERMINAL -> handleTerminalClick(event, player, network);
             case TRUST_MANAGER -> handleTrustManagerClick(event, player, network);
+            case GUIDE_INDEX, GUIDE_RECIPE -> event.setCancelled(true);
         }
     }
 
@@ -297,6 +322,9 @@ public final class GuiManager implements Listener {
     public void onInventoryClose(InventoryCloseEvent event) {
         Inventory top = event.getView().getTopInventory();
         if (top.getHolder() instanceof MEGuiHolder holder) {
+            if (holder.networkId() == null) {
+                return;
+            }
             UUID playerUuid = event.getPlayer().getUniqueId();
             unregisterViewer(holder.networkId(), playerUuid);
 

@@ -10,10 +10,10 @@ libraries:
 
 commands:
   easyme:
-    description: EasyME administration and utility commands
-    usage: /easyme <give|drives|recover|reload|info>
+    description: EasyME guide and administration commands
+    usage: /easyme <guide|help|give|drives|recover|reload|info>
     aliases: [me]
-    permission: easyme.admin
+    permission: easyme.use
 
 permissions:
   easyme.use:
