@@ -1,9 +1,12 @@
 package dev.easyme.network;
 
+import dev.easyme.db.DatabaseException;
 import dev.easyme.db.DatabaseManager;
+import dev.easyme.db.OrderedWriter;
 import dev.easyme.item.ItemFactory;
 import dev.easyme.item.ItemHasher;
 import dev.easyme.item.MEKeys;
+import dev.easyme.item.SearchIndex;
 import dev.easyme.model.DriveTier;
 import dev.easyme.model.MENetwork;
 import dev.easyme.model.StorageDriveData;
@@ -17,25 +20,24 @@ import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.Plugin;
 import org.bukkit.scheduler.BukkitTask;
 
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
-import java.util.logging.Level;
 
 public final class NetworkManager {
     public static final String BLOCK_TYPE_DRIVE_BAY = "DRIVE_BAY";
     public static final String BLOCK_TYPE_TERMINAL = "TERMINAL";
 
-    public record BlockRecord(String type, String networkId) {
+    public record BlockRecord(String type, UUID networkId) {
         public boolean isDriveBay() {
             return BLOCK_TYPE_DRIVE_BAY.equals(type);
         }
@@ -45,7 +47,7 @@ public final class NetworkManager {
         }
     }
 
-    public record AggregatedItem(String itemHash, ItemStack prototype, dev.easyme.item.SearchIndex searchIndex, long amount) {
+    public record AggregatedItem(String itemHash, ItemStack prototype, SearchIndex searchIndex, long amount) {
     }
 
     public record WithdrawResult(ItemStack prototype, long amount) {
@@ -54,25 +56,45 @@ public final class NetworkManager {
     private final Plugin plugin;
     private final DatabaseManager db;
     private final MEKeys keys;
-    private final ItemFactory itemFactory;
 
-    private final Map<String, MENetwork> networkCache = new HashMap<>();
+    /** Main-thread only. */
+    private final Map<UUID, MENetwork> networkCache = new HashMap<>();
+    /**
+     * Retains recently detached drives in memory so a fast remove -> re-insert
+     * never reads stale data from SQL while the async write is still queued.
+     */
+    private final Map<String, StorageDriveData> detachedDriveCache = new HashMap<>();
     private final Map<String, Long> driveCountCache = new ConcurrentHashMap<>();
-    private final List<StorageDriveData.DriveFlushSnapshot> pendingDetachedSnapshots = new ArrayList<>();
-    private final ExecutorService dbExecutor = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "EasyME-DB-Writer");
-        t.setDaemon(true);
-        return t;
-    });
+    /**
+     * In-memory "world;x;y;z" -> network id index of every Drive Bay. Replaces a per-event SQL lookup that ran on
+     * the main thread for every block break / explosion / piston / hopper event.
+     */
+    private final Map<String, UUID> bayLocations = new HashMap<>();
+    /**
+     * Networks destroyed this session. Their DB rows are deleted asynchronously; until that lands a main-thread
+     * DB read could resurrect them (with drives that were already dropped as items = duplication).
+     * Network ids are random UUIDs, so remembering them for the lifetime of the process is safe.
+     */
+    private final Set<UUID> destroyedNetworks = new HashSet<>();
+
+    /**
+     * Every DB mutation goes through this strictly ordered queue with head-of-line retry, so an older failed
+     * write can never be applied after (and clobber) a newer one, and nothing is ever silently dropped.
+     */
+    private final OrderedWriter writer;
 
     private BukkitTask flushTask;
 
+    /**
+     * @param itemFactory unused; retained for constructor compatibility
+     */
     public NetworkManager(Plugin plugin, DatabaseManager db, MEKeys keys, ItemFactory itemFactory) {
         this.plugin = plugin;
         this.db = db;
         this.keys = keys;
-        this.itemFactory = itemFactory;
+        this.writer = new OrderedWriter(plugin.getLogger());
         this.driveCountCache.putAll(db.loadAllDriveItemCounts());
+        this.bayLocations.putAll(db.loadAllNetworkLocations());
     }
 
     public void startFlushTask(int intervalSeconds) {
@@ -92,7 +114,7 @@ public final class NetworkManager {
     // Chunk PDC Block Data
     // -------------------------------------------------------------------------
 
-    public void saveBlockToChunk(Block block, String blockType, String networkId) {
+    public void saveBlockToChunk(Block block, String blockType, UUID networkId) {
         PersistentDataContainer pdc = block.getChunk().getPersistentDataContainer();
         pdc.set(keys.chunkBlockKey(block.getX(), block.getY(), block.getZ()),
                 PersistentDataType.STRING, blockType + ":" + networkId);
@@ -102,12 +124,11 @@ public final class NetworkManager {
         PersistentDataContainer pdc = block.getChunk().getPersistentDataContainer();
         String raw = pdc.get(keys.chunkBlockKey(block.getX(), block.getY(), block.getZ()), PersistentDataType.STRING);
         if (raw == null) {
-            // Fallback check in DB for Drive Bays in case chunk PDC was missing
-            Optional<String> dbNet = db.findNetworkIdByLocation(
-                    block.getWorld().getName(), block.getX(), block.getY(), block.getZ());
-            if (dbNet.isPresent()) {
-                saveBlockToChunk(block, BLOCK_TYPE_DRIVE_BAY, dbNet.get());
-                return Optional.of(new BlockRecord(BLOCK_TYPE_DRIVE_BAY, dbNet.get()));
+            UUID indexed = bayLocations.get(DatabaseManager.locationKey(
+                    block.getWorld().getName(), block.getX(), block.getY(), block.getZ()));
+            if (indexed != null && !destroyedNetworks.contains(indexed)) {
+                saveBlockToChunk(block, BLOCK_TYPE_DRIVE_BAY, indexed);
+                return Optional.of(new BlockRecord(BLOCK_TYPE_DRIVE_BAY, indexed));
             }
             return Optional.empty();
         }
@@ -115,7 +136,12 @@ public final class NetworkManager {
         if (sep <= 0 || sep >= raw.length() - 1) {
             return Optional.empty();
         }
-        return Optional.of(new BlockRecord(raw.substring(0, sep), raw.substring(sep + 1)));
+        try {
+            UUID networkId = UUID.fromString(raw.substring(sep + 1));
+            return Optional.of(new BlockRecord(raw.substring(0, sep), networkId));
+        } catch (IllegalArgumentException e) {
+            return Optional.empty();
+        }
     }
 
     public void removeBlockFromChunk(Block block) {
@@ -132,7 +158,7 @@ public final class NetworkManager {
     // -------------------------------------------------------------------------
 
     public MENetwork createNetwork(UUID ownerUuid, Block driveBayBlock) {
-        String networkId = UUID.randomUUID().toString();
+        UUID networkId = UUID.randomUUID();
         Location loc = driveBayBlock.getLocation();
         MENetwork network = new MENetwork(
                 networkId,
@@ -143,13 +169,14 @@ public final class NetworkManager {
                 loc.getBlockZ()
         );
         networkCache.put(networkId, network);
+        bayLocations.put(DatabaseManager.locationKey(network.worldName(), network.x(), network.y(), network.z()), networkId);
         saveBlockToChunk(driveBayBlock, BLOCK_TYPE_DRIVE_BAY, networkId);
-        dbExecutor.submit(() -> db.insertNetwork(network));
+        writer.submit("insert-network " + networkId, () -> db.insertNetwork(network));
         return network;
     }
 
-    public Optional<MENetwork> getNetwork(String networkId) {
-        if (networkId == null || networkId.isBlank()) {
+    public Optional<MENetwork> getNetwork(UUID networkId) {
+        if (networkId == null || destroyedNetworks.contains(networkId)) {
             return Optional.empty();
         }
         MENetwork cached = networkCache.get(networkId);
@@ -157,30 +184,71 @@ public final class NetworkManager {
             return Optional.of(cached);
         }
         Optional<MENetwork> loaded = db.loadNetwork(networkId);
-        loaded.ifPresent(net -> {
-            networkCache.put(networkId, net);
-            for (StorageDriveData drive : net.drives().values()) {
-                driveCountCache.put(drive.driveUuid(), drive.totalStored());
-            }
-        });
+        loaded.ifPresent(this::cacheLoadedNetwork);
         return loaded;
     }
 
     /**
-     * Breaks and deletes a network, detaching all drives and returning their ItemStacks to drop.
+     * Like {@link #getNetwork(UUID)} but a database failure is reported (as {@link DatabaseException}) instead of
+     * being mistaken for "network does not exist". Required before any destructive operation.
      */
-    public List<ItemStack> destroyNetwork(String networkId, Block driveBayBlock) {
+    public Optional<MENetwork> getNetworkStrict(UUID networkId) {
+        if (networkId == null || destroyedNetworks.contains(networkId)) {
+            return Optional.empty();
+        }
+        MENetwork cached = networkCache.get(networkId);
+        if (cached != null) {
+            return Optional.of(cached);
+        }
+        try {
+            Optional<MENetwork> loaded = db.loadNetworkStrict(networkId);
+            loaded.ifPresent(this::cacheLoadedNetwork);
+            return loaded;
+        } catch (SQLException e) {
+            throw new DatabaseException("Failed to load network " + networkId, e);
+        }
+    }
+
+    private void cacheLoadedNetwork(MENetwork net) {
+        networkCache.put(net.networkId(), net);
+        for (StorageDriveData drive : net.drives().values()) {
+            driveCountCache.put(drive.driveUuid(), drive.totalStored());
+        }
+    }
+
+    /**
+     * Tears the network down and returns every drive that must be handed back to the world as an item.
+     * The caller drops them; their data stays in the DB, detached.
+     *
+     * @throws DatabaseException if the network cannot be loaded (nothing has been changed in that case)
+     */
+    public List<StorageDriveData> destroyNetwork(UUID networkId, Block driveBayBlock) {
+        // Resolve first: if this throws, no state has been modified and the break can be refused.
+        getNetworkStrict(networkId);
+
         removeBlockFromChunk(driveBayBlock);
-        Optional<MENetwork> opt = getNetwork(networkId);
-        List<ItemStack> driveDrops = new ArrayList<>();
+        return detachAndDelete(networkId, DatabaseManager.locationKey(
+                driveBayBlock.getWorld().getName(), driveBayBlock.getX(), driveBayBlock.getY(), driveBayBlock.getZ()));
+    }
+
+    /**
+     * World-independent core of {@link #destroyNetwork}: detaches every drive (kept in memory + queued to the DB),
+     * tombstones the network so it can never be re-read from the not-yet-deleted DB row, and queues the row delete.
+     */
+    public List<StorageDriveData> detachAndDelete(UUID networkId, String locationKey) {
+        Optional<MENetwork> opt = getNetworkStrict(networkId);
+        bayLocations.remove(locationKey);
+
+        List<StorageDriveData> detachedDrives = new ArrayList<>();
         List<StorageDriveData.DriveFlushSnapshot> snapshots = new ArrayList<>();
 
         if (opt.isPresent()) {
             MENetwork network = opt.get();
             for (StorageDriveData drive : new ArrayList<>(network.drives().values())) {
                 drive.detach();
+                detachedDriveCache.put(drive.driveUuid(), drive);
                 driveCountCache.put(drive.driveUuid(), drive.totalStored());
-                driveDrops.add(itemFactory.createStorageDrive(drive.tier(), drive.driveUuid(), drive.totalStored()));
+                detachedDrives.add(drive);
                 StorageDriveData.DriveFlushSnapshot snap = drive.drainDirtySnapshot();
                 if (snap.hasChanges()) {
                     snapshots.add(snap);
@@ -188,14 +256,11 @@ public final class NetworkManager {
             }
             networkCache.remove(networkId);
         }
+        destroyedNetworks.add(networkId);
 
-        dbExecutor.submit(() -> {
-            if (!snapshots.isEmpty()) {
-                db.flushSnapshots(snapshots);
-            }
-            db.deleteNetwork(networkId);
-        });
-        return driveDrops;
+        submitSnapshots(snapshots);
+        writer.submit("delete-network " + networkId, () -> db.deleteNetwork(networkId));
+        return detachedDrives;
     }
 
     // -------------------------------------------------------------------------
@@ -204,15 +269,15 @@ public final class NetworkManager {
 
     public void addTrusted(MENetwork network, UUID playerUuid) {
         network.addTrusted(playerUuid);
-        String networkId = network.networkId();
-        dbExecutor.submit(() -> db.addTrusted(networkId, playerUuid));
+        UUID networkId = network.networkId();
+        writer.submit("add-trusted", () -> db.addTrusted(networkId, playerUuid));
     }
 
     public boolean removeTrusted(MENetwork network, UUID playerUuid) {
         boolean removed = network.removeTrusted(playerUuid);
         if (removed) {
-            String networkId = network.networkId();
-            dbExecutor.submit(() -> db.removeTrusted(networkId, playerUuid));
+            UUID networkId = network.networkId();
+            writer.submit("remove-trusted", () -> db.removeTrusted(networkId, playerUuid));
         }
         return removed;
     }
@@ -223,11 +288,14 @@ public final class NetworkManager {
 
     public void registerNewDriveAsync(String driveUuid, DriveTier tier) {
         driveCountCache.putIfAbsent(driveUuid, 0L);
-        dbExecutor.submit(() -> db.upsertDriveMeta(driveUuid, tier, tier.capacity(), null, null));
+        writer.submit("register-drive " + driveUuid, () -> db.insertDriveIfAbsent(driveUuid, tier));
     }
 
     public void upgradeDriveAsync(String driveUuid, DriveTier newTier) {
-        // Also update any cached network instance if present
+        StorageDriveData detached = detachedDriveCache.get(driveUuid);
+        if (detached != null) {
+            detached.upgradeTier(newTier);
+        }
         for (MENetwork net : networkCache.values()) {
             for (StorageDriveData drive : net.drives().values()) {
                 if (drive.driveUuid().equals(driveUuid)) {
@@ -235,11 +303,14 @@ public final class NetworkManager {
                 }
             }
         }
-        dbExecutor.submit(() -> db.upgradeDriveTier(driveUuid, newTier));
+        writer.submit("upgrade-drive " + driveUuid, () -> db.upgradeDriveTier(driveUuid, newTier));
     }
 
     public long getCachedDriveStoredCount(String driveUuid) {
-        // Prefer live in-memory drive if currently mounted in a cached network
+        StorageDriveData detached = detachedDriveCache.get(driveUuid);
+        if (detached != null) {
+            return detached.totalStored();
+        }
         for (MENetwork net : networkCache.values()) {
             for (StorageDriveData drive : net.drives().values()) {
                 if (drive.driveUuid().equals(driveUuid)) {
@@ -250,21 +321,50 @@ public final class NetworkManager {
         return driveCountCache.getOrDefault(driveUuid, 0L);
     }
 
+    public boolean isDriveMounted(String driveUuid) {
+        for (MENetwork net : networkCache.values()) {
+            for (StorageDriveData drive : net.drives().values()) {
+                if (drive.driveUuid().equals(driveUuid)) {
+                    return true;
+                }
+            }
+        }
+        if (detachedDriveCache.containsKey(driveUuid)) {
+            return false;
+        }
+        return db.isDriveMountedInDb(driveUuid);
+    }
+
+    /**
+     * Mounts a drive.
+     *
+     * @return the mounted drive, or {@code null} if it must NOT be mounted (already mounted somewhere, or the
+     * database could not be read). On {@code null} nothing was changed and the caller must keep the item.
+     */
     public StorageDriveData insertDrive(MENetwork network, int slotIndex, String driveUuid, DriveTier itemTier) {
-        // Flush any pending writes first? Since dbExecutor is single-threaded, wait if needed or load directly.
-        StorageDriveData drive = db.loadOrCreateDrive(driveUuid, itemTier);
-        // Ensure tier matches item PDC if upgraded while detached
-        if (drive.tier() != itemTier) {
+        if (network.getDrive(slotIndex) != null || isDriveMounted(driveUuid)) {
+            return null;
+        }
+        // Prefer in-memory detached cache to avoid stale SQL reads if re-inserted before the async write lands
+        StorageDriveData drive = detachedDriveCache.get(driveUuid);
+        if (drive == null) {
+            try {
+                drive = db.loadOrCreateDrive(driveUuid, itemTier);
+            } catch (DatabaseException e) {
+                return null;
+            }
+        } else {
+            detachedDriveCache.remove(driveUuid);
+        }
+        // Never downgrade from a stale item label; the stored tier is authoritative unless the item is higher.
+        if (itemTier.capacity() > drive.tier().capacity()) {
             drive.upgradeTier(itemTier);
         }
-        drive.attach(network.networkId(), slotIndex);
+        drive.attach(network.networkId().toString(), slotIndex);
         network.setDrive(slotIndex, drive);
         driveCountCache.put(driveUuid, drive.totalStored());
 
-        StorageDriveData.DriveFlushSnapshot snap = drive.drainDirtySnapshot();
-        if (snap.hasChanges()) {
-            dbExecutor.submit(() -> db.flushSnapshots(List.of(snap)));
-        }
+        submitSnapshots(List.of(drive.drainDirtySnapshot()));
         return drive;
     }
 
@@ -274,12 +374,9 @@ public final class NetworkManager {
             return null;
         }
         removed.detach();
+        detachedDriveCache.put(removed.driveUuid(), removed);
         driveCountCache.put(removed.driveUuid(), removed.totalStored());
-        StorageDriveData.DriveFlushSnapshot snap = removed.drainDirtySnapshot();
-        if (snap.hasChanges()) {
-            pendingDetachedSnapshots.add(snap);
-            flushDirtyAsync();
-        }
+        submitSnapshots(List.of(removed.drainDirtySnapshot()));
         return removed;
     }
 
@@ -287,14 +384,6 @@ public final class NetworkManager {
     // Storage Operations (Deposit / Withdraw / Aggregate)
     // -------------------------------------------------------------------------
 
-    /**
-     * Deposits up to {@code stack.getAmount()} items into the network.
-     * Priority:
-     * 1. Drives already containing {@code item_hash} with free space.
-     * 2. First drives with available capacity.
-     *
-     * @return number of items actually accepted into the network
-     */
     public int deposit(MENetwork network, ItemStack stack) {
         if (stack == null || stack.getType().isAir() || stack.getAmount() <= 0) {
             return 0;
@@ -335,9 +424,6 @@ public final class NetworkManager {
         return (int) (stack.getAmount() - remaining);
     }
 
-    /**
-     * Withdraws up to {@code requestedAmount} of {@code itemHash} from the network.
-     */
     public WithdrawResult withdraw(MENetwork network, String itemHash, long requestedAmount) {
         if (requestedAmount <= 0) {
             return new WithdrawResult(null, 0);
@@ -368,8 +454,8 @@ public final class NetworkManager {
         return new WithdrawResult(prototype, requestedAmount - remaining);
     }
 
-    public java.util.Set<String> getStoredItemHashes(MENetwork network) {
-        java.util.Set<String> hashes = new java.util.HashSet<>();
+    public Set<String> getStoredItemHashes(MENetwork network) {
+        Set<String> hashes = new HashSet<>();
         for (StorageDriveData drive : network.drives().values()) {
             for (StoredItemEntry entry : drive.itemsView().values()) {
                 if (entry.amount() > 0) {
@@ -407,9 +493,7 @@ public final class NetworkManager {
     // -------------------------------------------------------------------------
 
     private List<StorageDriveData.DriveFlushSnapshot> collectDirtySnapshots() {
-        List<StorageDriveData.DriveFlushSnapshot> batch = new ArrayList<>(pendingDetachedSnapshots);
-        pendingDetachedSnapshots.clear();
-
+        List<StorageDriveData.DriveFlushSnapshot> batch = new ArrayList<>();
         for (MENetwork network : networkCache.values()) {
             for (StorageDriveData drive : network.drives().values()) {
                 if (drive.isDirty()) {
@@ -423,32 +507,33 @@ public final class NetworkManager {
         return batch;
     }
 
-    public void flushDirtyAsync() {
-        List<StorageDriveData.DriveFlushSnapshot> batch = collectDirtySnapshots();
+    /**
+     * Queues snapshots (oldest first) on the ordered writer. The snapshots are immutable, so a retry re-applies the
+     * exact same data in the exact same position of the write order.
+     */
+    public void submitSnapshots(List<StorageDriveData.DriveFlushSnapshot> snapshots) {
+        List<StorageDriveData.DriveFlushSnapshot> batch = new ArrayList<>();
+        for (StorageDriveData.DriveFlushSnapshot snap : snapshots) {
+            if (snap.hasChanges()) {
+                batch.add(snap);
+            }
+        }
         if (batch.isEmpty()) {
             return;
         }
-        dbExecutor.submit(() -> db.flushSnapshots(batch));
+        writer.submit("flush-drives(" + batch.size() + ")", () -> db.flushSnapshots(batch));
     }
 
-    /**
-     * Synchronously flushes all dirty changes and shuts down the async DB writer.
-     * Must be called during {@code onDisable()}.
-     */
+    public void flushDirtyAsync() {
+        submitSnapshots(collectDirtySnapshots());
+    }
+
     public void shutdownAndFlushSync() {
         stopFlushTask();
-        List<StorageDriveData.DriveFlushSnapshot> finalBatch = collectDirtySnapshots();
-        dbExecutor.shutdown();
-        try {
-            if (!dbExecutor.awaitTermination(15, TimeUnit.SECONDS)) {
-                plugin.getLogger().warning("Timed out waiting for async EasyME DB tasks to finish.");
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            plugin.getLogger().log(Level.WARNING, "Interrupted while waiting for EasyME DB flush", e);
-        }
-        if (!finalBatch.isEmpty()) {
-            db.flushSnapshots(finalBatch);
+        flushDirtyAsync();
+        int unpersisted = writer.shutdown(30_000L);
+        if (unpersisted > 0) {
+            plugin.getLogger().severe(unpersisted + " EasyME write(s) could not be persisted during shutdown!");
         }
     }
 }

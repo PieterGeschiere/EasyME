@@ -2,6 +2,7 @@ package dev.easyme;
 
 import dev.easyme.command.EasyMECommand;
 import dev.easyme.db.DatabaseManager;
+import dev.easyme.effect.MEEffects;
 import dev.easyme.gui.GuiManager;
 import dev.easyme.item.ItemFactory;
 import dev.easyme.item.MEKeys;
@@ -25,19 +26,20 @@ public final class EasyMEPlugin extends JavaPlugin {
 
         MEKeys keys = new MEKeys(this);
         ItemFactory itemFactory = new ItemFactory(keys);
+        MEEffects effects = new MEEffects(this);
 
         this.databaseManager = new DatabaseManager(getDataFolder(), getConfig(), getLogger());
         this.networkManager = new NetworkManager(this, databaseManager, keys, itemFactory);
-        GuiManager guiManager = new GuiManager(this, networkManager, itemFactory);
+        GuiManager guiManager = new GuiManager(this, networkManager, itemFactory, effects);
 
         this.recipeManager = new RecipeManager(this, itemFactory);
         this.recipeManager.registerAll();
 
         PluginManager pm = getServer().getPluginManager();
         pm.registerEvents(guiManager, this);
-        pm.registerEvents(new CraftListener(recipeManager, itemFactory, networkManager), this);
-        pm.registerEvents(new BlockListener(this, networkManager, itemFactory, guiManager), this);
-        pm.registerEvents(new ChatInputListener(this, guiManager, networkManager), this);
+        pm.registerEvents(new CraftListener(recipeManager, itemFactory, networkManager, effects), this);
+        pm.registerEvents(new BlockListener(this, networkManager, itemFactory, guiManager, effects), this);
+        pm.registerEvents(new ChatInputListener(this, guiManager, networkManager, effects), this);
 
         PluginCommand cmd = getCommand("easyme");
         if (cmd != null) {

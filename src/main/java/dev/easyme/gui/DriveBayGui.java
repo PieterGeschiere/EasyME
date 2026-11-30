@@ -75,7 +75,7 @@ public final class DriveBayGui {
         long used = network.totalStored();
         long cap = network.totalCapacity();
         double pct = cap > 0 ? Math.min(100.0, (used * 100.0) / cap) : 0.0;
-        String shortId = network.networkId().length() >= 8 ? network.networkId().substring(0, 8) : network.networkId();
+        String shortId = network.shortId();
         OfflinePlayer owner = Bukkit.getOfflinePlayer(network.ownerUuid());
         String ownerName = owner.getName() != null ? owner.getName() : network.ownerUuid().toString().substring(0, 8);
 

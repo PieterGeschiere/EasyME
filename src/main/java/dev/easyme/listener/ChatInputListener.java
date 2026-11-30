@@ -1,5 +1,6 @@
 package dev.easyme.listener;
 
+import dev.easyme.effect.MEEffects;
 import dev.easyme.gui.GuiManager;
 import dev.easyme.item.ItemFactory;
 import dev.easyme.model.MENetwork;
@@ -24,11 +25,13 @@ public final class ChatInputListener implements Listener {
     private final Plugin plugin;
     private final GuiManager guiManager;
     private final NetworkManager networkManager;
+    private final MEEffects effects;
 
-    public ChatInputListener(Plugin plugin, GuiManager guiManager, NetworkManager networkManager) {
+    public ChatInputListener(Plugin plugin, GuiManager guiManager, NetworkManager networkManager, MEEffects effects) {
         this.plugin = plugin;
         this.guiManager = guiManager;
         this.networkManager = networkManager;
+        this.effects = effects;
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
@@ -76,6 +79,7 @@ public final class ChatInputListener implements Listener {
                 return;
             }
             networkManager.addTrusted(network, target.getUniqueId());
+            effects.playTrustAdded(player);
             player.sendMessage(ItemFactory.text(
                     "[EasyME] Added " + (target.getName() != null ? target.getName() : input) + " to trusted players.",
                     NamedTextColor.GREEN));

@@ -3,6 +3,8 @@ package dev.easyme.gui;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 
+import java.util.UUID;
+
 public final class MEGuiHolder implements InventoryHolder {
     public enum GuiType {
         DRIVE_BAY,
@@ -11,10 +13,10 @@ public final class MEGuiHolder implements InventoryHolder {
     }
 
     private final GuiType type;
-    private final String networkId;
+    private final UUID networkId;
     private Inventory inventory;
 
-    public MEGuiHolder(GuiType type, String networkId) {
+    public MEGuiHolder(GuiType type, UUID networkId) {
         this.type = type;
         this.networkId = networkId;
     }
@@ -23,7 +25,7 @@ public final class MEGuiHolder implements InventoryHolder {
         return type;
     }
 
-    public String networkId() {
+    public UUID networkId() {
         return networkId;
     }
 

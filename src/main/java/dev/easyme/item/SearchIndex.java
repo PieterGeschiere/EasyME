@@ -1,7 +1,10 @@
 package dev.easyme.item;
 
+import io.papermc.paper.registry.RegistryAccess;
+import io.papermc.paper.registry.RegistryKey;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
+import org.bukkit.NamespacedKey;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ArmorMeta;
@@ -93,10 +96,18 @@ public final class SearchIndex {
             if (meta instanceof ArmorMeta armorMeta && armorMeta.hasTrim()) {
                 ArmorTrim trim = armorMeta.getTrim();
                 if (trim != null) {
-                    String pat = trim.getPattern().key().value();
-                    String mat = trim.getMaterial().key().value();
-                    extraSb.append(pat).append(' ').append(pat.replace('_', ' ')).append(' ')
-                            .append(mat).append(' ').append(mat.replace('_', ' ')).append(' ');
+                    NamespacedKey patKey = RegistryAccess.registryAccess()
+                            .getRegistry(RegistryKey.TRIM_PATTERN).getKey(trim.getPattern());
+                    NamespacedKey matKeyTrim = RegistryAccess.registryAccess()
+                            .getRegistry(RegistryKey.TRIM_MATERIAL).getKey(trim.getMaterial());
+                    if (patKey != null) {
+                        String pat = patKey.getKey();
+                        extraSb.append(pat).append(' ').append(pat.replace('_', ' ')).append(' ');
+                    }
+                    if (matKeyTrim != null) {
+                        String mat = matKeyTrim.getKey();
+                        extraSb.append(mat).append(' ').append(mat.replace('_', ' ')).append(' ');
+                    }
                 }
             }
         }

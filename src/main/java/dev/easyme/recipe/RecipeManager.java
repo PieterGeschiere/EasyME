@@ -50,6 +50,17 @@ public final class RecipeManager {
         return upgradeRecipes.get(recipeKey);
     }
 
+    /**
+     * Recipes whose result only makes sense when produced through the workbench listeners
+     * (they need a per-item uuid or must carry state over from an input item).
+     */
+    public boolean isStatefulRecipe(NamespacedKey recipeKey) {
+        return recipeKey != null
+                && (drive16kKey.equals(recipeKey)
+                || wirelessTerminalKey.equals(recipeKey)
+                || upgradeRecipes.containsKey(recipeKey));
+    }
+
     public void registerAll() {
         registerDriveBay();
         registerTerminal();

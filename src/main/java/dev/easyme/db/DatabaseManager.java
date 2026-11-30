@@ -49,7 +49,13 @@ public final class DatabaseManager {
             hikari.setJdbcUrl("jdbc:sqlite:" + dbFile.getAbsolutePath());
             // SQLite single-writer pool prevents SQLITE_BUSY contention
             hikari.setMaximumPoolSize(1);
-            hikari.setConnectionInitSql("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA foreign_keys=ON;");
+            // Driver properties instead of a multi-statement init SQL (which is not guaranteed to run every statement).
+            // synchronous=FULL: with WAL + NORMAL an OS crash / power loss can roll back already-acknowledged
+            // commits, which silently undoes withdrawals (= duplicated items) or deposits (= lost items).
+            hikari.addDataSourceProperty("journal_mode", "WAL");
+            hikari.addDataSourceProperty("synchronous", "FULL");
+            hikari.addDataSourceProperty("busy_timeout", "5000");
+            hikari.addDataSourceProperty("foreign_keys", "true");
         } else {
             String host = config.getString("database.mysql.host", "localhost");
             int port = config.getInt("database.mysql.port", 3306);
@@ -156,39 +162,45 @@ public final class DatabaseManager {
     // Networks
     // -------------------------------------------------------------------------
 
-    public void insertNetwork(MENetwork network) {
-        String sql = "INSERT INTO networks (network_id, owner_uuid, world, x, y, z) VALUES (?, ?, ?, ?, ?, ?)";
+    public boolean insertNetwork(MENetwork network) {
+        // Idempotent so a retried write (commit succeeded but the ack was lost) never fails on the primary key.
+        String sql = (sqlite ? "INSERT OR IGNORE" : "INSERT IGNORE")
+                + " INTO networks (network_id, owner_uuid, world, x, y, z) VALUES (?, ?, ?, ?, ?, ?)";
         try (Connection conn = dataSource.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, network.networkId());
+            ps.setString(1, network.networkId().toString());
             ps.setString(2, network.ownerUuid().toString());
             ps.setString(3, network.worldName());
             ps.setInt(4, network.x());
             ps.setInt(5, network.y());
             ps.setInt(6, network.z());
             ps.executeUpdate();
+            return true;
         } catch (SQLException e) {
             logger.log(Level.SEVERE, "Failed to insert network " + network.networkId(), e);
+            return false;
         }
     }
 
-    public void deleteNetwork(String networkId) {
+    public boolean deleteNetwork(UUID networkId) {
+        String idStr = networkId.toString();
         try (Connection conn = dataSource.getConnection()) {
             boolean prevAuto = conn.getAutoCommit();
             conn.setAutoCommit(false);
             try {
                 try (PreparedStatement ps = conn.prepareStatement("UPDATE drives SET network_id = NULL, slot_index = NULL WHERE network_id = ?")) {
-                    ps.setString(1, networkId);
+                    ps.setString(1, idStr);
                     ps.executeUpdate();
                 }
                 try (PreparedStatement ps = conn.prepareStatement("DELETE FROM network_trusted WHERE network_id = ?")) {
-                    ps.setString(1, networkId);
+                    ps.setString(1, idStr);
                     ps.executeUpdate();
                 }
                 try (PreparedStatement ps = conn.prepareStatement("DELETE FROM networks WHERE network_id = ?")) {
-                    ps.setString(1, networkId);
+                    ps.setString(1, idStr);
                     ps.executeUpdate();
                 }
                 conn.commit();
+                return true;
             } catch (SQLException e) {
                 conn.rollback();
                 throw e;
@@ -197,19 +209,25 @@ public final class DatabaseManager {
             }
         } catch (SQLException e) {
             logger.log(Level.SEVERE, "Failed to delete network " + networkId, e);
+            return false;
         }
     }
 
-    public Optional<MENetwork> loadNetwork(String networkId) {
+    /**
+     * Loads a network, reporting database failures as {@link SQLException} instead of "not found".
+     * Destructive paths (breaking a Drive Bay) must use this so a transient DB error is never mistaken
+     * for "network does not exist" (which would delete the network without dropping its drives).
+     */
+    public Optional<MENetwork> loadNetworkStrict(UUID networkId) throws SQLException {
         String sql = "SELECT network_id, owner_uuid, world, x, y, z FROM networks WHERE network_id = ?";
         try (Connection conn = dataSource.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, networkId);
+            ps.setString(1, networkId.toString());
             try (ResultSet rs = ps.executeQuery()) {
                 if (!rs.next()) {
                     return Optional.empty();
                 }
                 MENetwork network = new MENetwork(
-                        rs.getString("network_id"),
+                        UUID.fromString(rs.getString("network_id")),
                         UUID.fromString(rs.getString("owner_uuid")),
                         rs.getString("world"),
                         rs.getInt("x"),
@@ -220,13 +238,42 @@ public final class DatabaseManager {
                 loadDrivesInto(conn, network);
                 return Optional.of(network);
             }
+        }
+    }
+
+    public Optional<MENetwork> loadNetwork(UUID networkId) {
+        try {
+            return loadNetworkStrict(networkId);
         } catch (SQLException e) {
             logger.log(Level.SEVERE, "Failed to load network " + networkId, e);
             return Optional.empty();
         }
     }
 
-    public Optional<String> findNetworkIdByLocation(String world, int x, int y, int z) {
+    /**
+     * @return map of "world;x;y;z" to network id for every persisted Drive Bay (in-memory location index).
+     */
+    public Map<String, UUID> loadAllNetworkLocations() {
+        Map<String, UUID> result = new HashMap<>();
+        String sql = "SELECT network_id, world, x, y, z FROM networks";
+        try (Connection conn = dataSource.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                result.put(locationKey(rs.getString("world"), rs.getInt("x"), rs.getInt("y"), rs.getInt("z")),
+                        UUID.fromString(rs.getString("network_id")));
+            }
+        } catch (SQLException e) {
+            logger.log(Level.SEVERE, "Failed to load network locations", e);
+        }
+        return result;
+    }
+
+    public static String locationKey(String world, int x, int y, int z) {
+        return world + ';' + x + ';' + y + ';' + z;
+    }
+
+    public Optional<UUID> findNetworkIdByLocation(String world, int x, int y, int z) {
         String sql = "SELECT network_id FROM networks WHERE world = ? AND x = ? AND y = ? AND z = ?";
         try (Connection conn = dataSource.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, world);
@@ -235,7 +282,7 @@ public final class DatabaseManager {
             ps.setInt(4, z);
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
-                    return Optional.of(rs.getString("network_id"));
+                    return Optional.of(UUID.fromString(rs.getString("network_id")));
                 }
                 return Optional.empty();
             }
@@ -248,7 +295,7 @@ public final class DatabaseManager {
     private void loadTrustedInto(Connection conn, MENetwork network) throws SQLException {
         String sql = "SELECT player_uuid FROM network_trusted WHERE network_id = ?";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, network.networkId());
+            ps.setString(1, network.networkId().toString());
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     network.addTrusted(UUID.fromString(rs.getString("player_uuid")));
@@ -260,7 +307,7 @@ public final class DatabaseManager {
     private void loadDrivesInto(Connection conn, MENetwork network) throws SQLException {
         String sql = "SELECT drive_uuid, tier, capacity, slot_index FROM drives WHERE network_id = ?";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, network.networkId());
+            ps.setString(1, network.networkId().toString());
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     String driveUuid = rs.getString("drive_uuid");
@@ -270,7 +317,7 @@ public final class DatabaseManager {
                     if (rs.wasNull() || slotIndex < 0 || slotIndex >= MENetwork.DRIVE_SLOTS) {
                         continue;
                     }
-                    StorageDriveData drive = new StorageDriveData(driveUuid, tier, capacity, network.networkId(), slotIndex);
+                    StorageDriveData drive = new StorageDriveData(driveUuid, tier, capacity, network.networkId().toString(), slotIndex);
                     loadDriveItemsInto(conn, drive);
                     network.setDrive(slotIndex, drive);
                 }
@@ -305,27 +352,31 @@ public final class DatabaseManager {
     // Trusted Players
     // -------------------------------------------------------------------------
 
-    public void addTrusted(String networkId, UUID playerUuid) {
+    public boolean addTrusted(UUID networkId, UUID playerUuid) {
         String sql = sqlite
                 ? "INSERT OR IGNORE INTO network_trusted (network_id, player_uuid) VALUES (?, ?)"
                 : "INSERT IGNORE INTO network_trusted (network_id, player_uuid) VALUES (?, ?)";
         try (Connection conn = dataSource.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, networkId);
+            ps.setString(1, networkId.toString());
             ps.setString(2, playerUuid.toString());
             ps.executeUpdate();
+            return true;
         } catch (SQLException e) {
             logger.log(Level.SEVERE, "Failed to add trusted player " + playerUuid + " to " + networkId, e);
+            return false;
         }
     }
 
-    public void removeTrusted(String networkId, UUID playerUuid) {
+    public boolean removeTrusted(UUID networkId, UUID playerUuid) {
         String sql = "DELETE FROM network_trusted WHERE network_id = ? AND player_uuid = ?";
         try (Connection conn = dataSource.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, networkId);
+            ps.setString(1, networkId.toString());
             ps.setString(2, playerUuid.toString());
             ps.executeUpdate();
+            return true;
         } catch (SQLException e) {
             logger.log(Level.SEVERE, "Failed to remove trusted player " + playerUuid + " from " + networkId, e);
+            return false;
         }
     }
 
@@ -333,7 +384,7 @@ public final class DatabaseManager {
     // Drives
     // -------------------------------------------------------------------------
 
-    public void upsertDriveMeta(String driveUuid, DriveTier tier, int capacity, String networkId, Integer slotIndex) {
+    public boolean upsertDriveMeta(String driveUuid, DriveTier tier, int capacity, String networkId, Integer slotIndex) {
         String sql = sqlite
                 ? """
                   INSERT INTO drives (drive_uuid, tier, capacity, network_id, slot_index)
@@ -368,27 +419,48 @@ public final class DatabaseManager {
                 ps.setInt(5, slotIndex);
             }
             ps.executeUpdate();
+            return true;
         } catch (SQLException e) {
             logger.log(Level.SEVERE, "Failed to upsert drive " + driveUuid, e);
+            return false;
+        }
+    }
+
+    /**
+     * Registers a brand-new drive row without ever touching an existing one.
+     */
+    public boolean insertDriveIfAbsent(String driveUuid, DriveTier tier) {
+        String sql = (sqlite ? "INSERT OR IGNORE" : "INSERT IGNORE")
+                + " INTO drives (drive_uuid, tier, capacity, network_id, slot_index) VALUES (?, ?, ?, NULL, NULL)";
+        try (Connection conn = dataSource.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, driveUuid);
+            ps.setString(2, tier.id());
+            ps.setInt(3, tier.capacity());
+            ps.executeUpdate();
+            return true;
+        } catch (SQLException e) {
+            logger.log(Level.SEVERE, "Failed to register drive " + driveUuid, e);
+            return false;
         }
     }
 
     /**
      * Executes the exact non-destructive upgrade update specified in the technical spec.
      */
-    public void upgradeDriveTier(String driveUuid, DriveTier newTier) {
+    public boolean upgradeDriveTier(String driveUuid, DriveTier newTier) {
         String updateSql = "UPDATE drives SET tier = ?, capacity = ? WHERE drive_uuid = ?";
+        boolean needsInsert;
         try (Connection conn = dataSource.getConnection(); PreparedStatement ps = conn.prepareStatement(updateSql)) {
             ps.setString(1, newTier.id());
             ps.setInt(2, newTier.capacity());
             ps.setString(3, driveUuid);
-            int rows = ps.executeUpdate();
-            if (rows == 0) {
-                upsertDriveMeta(driveUuid, newTier, newTier.capacity(), null, null);
-            }
+            needsInsert = ps.executeUpdate() == 0;
         } catch (SQLException e) {
             logger.log(Level.SEVERE, "Failed to upgrade drive " + driveUuid + " to " + newTier.id(), e);
+            return false;
         }
+        // Done after the first connection is released: the SQLite pool has exactly one connection.
+        return !needsInsert || upsertDriveMeta(driveUuid, newTier, newTier.capacity(), null, null);
     }
 
     public StorageDriveData loadOrCreateDrive(String driveUuid, DriveTier fallbackTier) {
@@ -408,7 +480,10 @@ public final class DatabaseManager {
                 }
             }
         } catch (SQLException e) {
+            // Never fall through to "create an empty drive": that would hide the drive's real contents and let
+            // the next flush overwrite the stored amounts.
             logger.log(Level.SEVERE, "Failed to load drive " + driveUuid, e);
+            throw new DatabaseException("Failed to load drive " + driveUuid, e);
         }
         upsertDriveMeta(driveUuid, fallbackTier, fallbackTier.capacity(), null, null);
         return new StorageDriveData(driveUuid, fallbackTier, fallbackTier.capacity(), null, null);
@@ -444,12 +519,27 @@ public final class DatabaseManager {
         return counts;
     }
 
+    public boolean isDriveMountedInDb(String driveUuid) {
+        String sql = "SELECT 1 FROM drives WHERE drive_uuid = ? AND network_id IS NOT NULL";
+        try (Connection conn = dataSource.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, driveUuid);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next();
+            }
+        } catch (SQLException e) {
+            logger.log(Level.SEVERE, "Failed to check mount state for drive " + driveUuid, e);
+            return true; // fail closed: refuse to mount rather than risk two live copies of one drive
+        }
+    }
+
     /**
      * Flushes a batch of drive snapshots transactionally.
+     *
+     * @return true if committed successfully, false if an error occurred (caller should retry)
      */
-    public void flushSnapshots(Collection<StorageDriveData.DriveFlushSnapshot> snapshots) {
+    public boolean flushSnapshots(Collection<StorageDriveData.DriveFlushSnapshot> snapshots) {
         if (snapshots.isEmpty()) {
-            return;
+            return true;
         }
         String upsertDriveSql = sqlite
                 ? """
@@ -494,6 +584,8 @@ public final class DatabaseManager {
                  PreparedStatement upsertPs = conn.prepareStatement(upsertItemSql);
                  PreparedStatement deletePs = conn.prepareStatement(deleteItemSql)) {
 
+                // Applied snapshot-by-snapshot in the given (oldest -> newest) order so that a later snapshot
+                // for the same drive always wins over an earlier one (no global "all upserts, then all deletes").
                 for (StorageDriveData.DriveFlushSnapshot snap : snapshots) {
                     if (!snap.hasChanges()) {
                         continue;
@@ -512,8 +604,14 @@ public final class DatabaseManager {
                         } else {
                             drivePs.setInt(5, snap.slotIndex());
                         }
-                        drivePs.addBatch();
+                        drivePs.executeUpdate();
                     }
+                    for (String deletedHash : snap.deletes()) {
+                        deletePs.setString(1, snap.driveUuid());
+                        deletePs.setString(2, deletedHash);
+                        deletePs.addBatch();
+                    }
+                    deletePs.executeBatch();
                     for (StorageDriveData.ItemSnapshot item : snap.upserts().values()) {
                         upsertPs.setString(1, snap.driveUuid());
                         upsertPs.setString(2, item.itemHash());
@@ -521,17 +619,11 @@ public final class DatabaseManager {
                         upsertPs.setLong(4, item.amount());
                         upsertPs.addBatch();
                     }
-                    for (String deletedHash : snap.deletes()) {
-                        deletePs.setString(1, snap.driveUuid());
-                        deletePs.setString(2, deletedHash);
-                        deletePs.addBatch();
-                    }
+                    upsertPs.executeBatch();
                 }
 
-                drivePs.executeBatch();
-                upsertPs.executeBatch();
-                deletePs.executeBatch();
                 conn.commit();
+                return true;
             } catch (SQLException e) {
                 conn.rollback();
                 throw e;
@@ -539,7 +631,8 @@ public final class DatabaseManager {
                 conn.setAutoCommit(prevAuto);
             }
         } catch (SQLException e) {
-            logger.log(Level.SEVERE, "Failed to flush drive snapshots to database", e);
+            logger.log(Level.SEVERE, "Failed to flush drive snapshots to database (will retry)", e);
+            return false;
         }
     }
 }

@@ -36,7 +36,7 @@ class DatabaseAndStorageTest {
         Path dbFile = tempDir.resolve("test-easyme.db");
         DatabaseManager db = new DatabaseManager("jdbc:sqlite:" + dbFile.toAbsolutePath(), Logger.getLogger("EasyME-Test"));
         try {
-            String networkId = UUID.randomUUID().toString();
+            UUID networkId = UUID.randomUUID();
             UUID owner = UUID.randomUUID();
             UUID trusted = UUID.randomUUID();
 
@@ -55,13 +55,14 @@ class DatabaseAndStorageTest {
                     driveUuid,
                     DriveTier.TIER_16K,
                     DriveTier.TIER_16K.capacity(),
-                    networkId,
+                    networkId.toString(),
                     0,
                     true,
                     Map.of(itemHash, new StorageDriveData.ItemSnapshot(itemHash, fakeSerializedItem, 16_384L)),
                     Set.of()
             );
-            db.flushSnapshots(List.of(initialSnap));
+            assertTrue(db.flushSnapshots(List.of(initialSnap)));
+            assertTrue(db.isDriveMountedInDb(driveUuid));
 
             assertEquals(16_384L, db.queryDriveStoredCount(driveUuid));
 
@@ -82,6 +83,7 @@ class DatabaseAndStorageTest {
             // Delete network detaches drive without deleting drive_items
             db.deleteNetwork(networkId);
             assertTrue(db.findNetworkIdByLocation("world", 10, 64, -20).isEmpty());
+            assertFalse(db.isDriveMountedInDb(driveUuid));
             assertEquals(16_384L, db.queryDriveStoredCount(driveUuid));
         } finally {
             db.close();
@@ -94,7 +96,7 @@ class DatabaseAndStorageTest {
         UUID friend = UUID.randomUUID();
         UUID stranger = UUID.randomUUID();
 
-        MENetwork network = new MENetwork(UUID.randomUUID().toString(), owner, "world", 0, 64, 0);
+        MENetwork network = new MENetwork(UUID.randomUUID(), owner, "world", 0, 64, 0);
         assertTrue(network.isOwner(owner));
         assertTrue(network.canAccess(owner));
         assertFalse(network.canAccess(friend));

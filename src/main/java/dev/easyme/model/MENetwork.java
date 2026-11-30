@@ -14,7 +14,7 @@ import java.util.UUID;
 public final class MENetwork {
     public static final int DRIVE_SLOTS = 9;
 
-    private final String networkId;
+    private final UUID networkId;
     private final UUID ownerUuid;
     private final String worldName;
     private final int x;
@@ -23,7 +23,7 @@ public final class MENetwork {
     private final Set<UUID> trustedPlayers = new HashSet<>();
     private final Map<Integer, StorageDriveData> drives = new TreeMap<>();
 
-    public MENetwork(String networkId, UUID ownerUuid, String worldName, int x, int y, int z) {
+    public MENetwork(UUID networkId, UUID ownerUuid, String worldName, int x, int y, int z) {
         this.networkId = networkId;
         this.ownerUuid = ownerUuid;
         this.worldName = worldName;
@@ -32,8 +32,12 @@ public final class MENetwork {
         this.z = z;
     }
 
-    public String networkId() {
+    public UUID networkId() {
         return networkId;
+    }
+
+    public String shortId() {
+        return networkId.toString().substring(0, 8);
     }
 
     public UUID ownerUuid() {

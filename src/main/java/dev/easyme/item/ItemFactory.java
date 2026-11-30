@@ -241,6 +241,16 @@ public final class ItemFactory {
         return Optional.ofNullable(item.getItemMeta().getPersistentDataContainer().get(keys.linkedNetwork, PersistentDataType.STRING));
     }
 
+    public Optional<UUID> getLinkedNetworkUuid(ItemStack item) {
+        return getLinkedNetwork(item).flatMap(raw -> {
+            try {
+                return Optional.of(UUID.fromString(raw));
+            } catch (IllegalArgumentException e) {
+                return Optional.empty();
+            }
+        });
+    }
+
     public static Component text(String content, NamedTextColor color) {
         return Component.text(content, color).decoration(TextDecoration.ITALIC, false);
     }

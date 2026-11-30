@@ -29,3 +29,8 @@ network:
 persistence:
   # Interval in seconds to asynchronously flush dirty drive data to the database
   flush-interval-seconds: 5
+
+# Audio & Visual Effects (non-intrusive feedback)
+effects:
+  sounds: true
+  particles: true
