@@ -120,13 +120,6 @@ public final class DatabaseManager {
                 )
                 """.formatted(idCol, idCol, worldCol),
                 """
-                CREATE TABLE IF NOT EXISTS network_trusted (
-                    network_id %s NOT NULL,
-                    player_uuid %s NOT NULL,
-                    PRIMARY KEY (network_id, player_uuid)
-                )
-                """.formatted(idCol, idCol),
-                """
                 CREATE TABLE IF NOT EXISTS drives (
                     drive_uuid %s PRIMARY KEY,
                     tier %s NOT NULL,
@@ -225,10 +218,6 @@ public final class DatabaseManager {
                     ps.setString(1, idStr);
                     ps.executeUpdate();
                 }
-                try (PreparedStatement ps = conn.prepareStatement("DELETE FROM network_trusted WHERE network_id = ?")) {
-                    ps.setString(1, idStr);
-                    ps.executeUpdate();
-                }
                 try (PreparedStatement ps = conn.prepareStatement("DELETE FROM networks WHERE network_id = ?")) {
                     ps.setString(1, idStr);
                     ps.executeUpdate();
@@ -270,7 +259,6 @@ public final class DatabaseManager {
                 );
                 network.setRangeBoosters(rs.getInt("range_boosters"));
                 network.setDimensionalCard(rs.getInt("dimensional_card") != 0);
-                loadTrustedInto(conn, network);
                 loadDrivesInto(conn, network);
                 return Optional.of(network);
             }
@@ -328,18 +316,6 @@ public final class DatabaseManager {
         }
     }
 
-    private void loadTrustedInto(Connection conn, MENetwork network) throws SQLException {
-        String sql = "SELECT player_uuid FROM network_trusted WHERE network_id = ?";
-        try (PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, network.networkId().toString());
-            try (ResultSet rs = ps.executeQuery()) {
-                while (rs.next()) {
-                    network.addTrusted(UUID.fromString(rs.getString("player_uuid")));
-                }
-            }
-        }
-    }
-
     private void loadDrivesInto(Connection conn, MENetwork network) throws SQLException {
         String sql = "SELECT drive_uuid, tier, capacity, slot_index FROM drives WHERE network_id = ?";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -347,8 +323,8 @@ public final class DatabaseManager {
             try (ResultSet rs = ps.executeQuery()) {
                 while (rs.next()) {
                     String driveUuid = rs.getString("drive_uuid");
-                    DriveTier tier = DriveTier.fromId(rs.getString("tier")).orElse(DriveTier.TIER_16K);
-                    int capacity = rs.getInt("capacity");
+                    DriveTier tier = DriveTier.fromId(rs.getString("tier")).orElse(DriveTier.TIER_2K);
+                    int capacity = tier.capacity();
                     int slotIndex = rs.getInt("slot_index");
                     if (rs.wasNull() || slotIndex < 0 || slotIndex >= MENetwork.DRIVE_SLOTS) {
                         continue;
@@ -381,38 +357,6 @@ public final class DatabaseManager {
                     }
                 }
             }
-        }
-    }
-
-    // -------------------------------------------------------------------------
-    // Trusted Players
-    // -------------------------------------------------------------------------
-
-    public boolean addTrusted(UUID networkId, UUID playerUuid) {
-        String sql = sqlite
-                ? "INSERT OR IGNORE INTO network_trusted (network_id, player_uuid) VALUES (?, ?)"
-                : "INSERT IGNORE INTO network_trusted (network_id, player_uuid) VALUES (?, ?)";
-        try (Connection conn = dataSource.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, networkId.toString());
-            ps.setString(2, playerUuid.toString());
-            ps.executeUpdate();
-            return true;
-        } catch (SQLException e) {
-            logger.log(Level.SEVERE, "Failed to add trusted player " + playerUuid + " to " + networkId, e);
-            return false;
-        }
-    }
-
-    public boolean removeTrusted(UUID networkId, UUID playerUuid) {
-        String sql = "DELETE FROM network_trusted WHERE network_id = ? AND player_uuid = ?";
-        try (Connection conn = dataSource.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
-            ps.setString(1, networkId.toString());
-            ps.setString(2, playerUuid.toString());
-            ps.executeUpdate();
-            return true;
-        } catch (SQLException e) {
-            logger.log(Level.SEVERE, "Failed to remove trusted player " + playerUuid + " from " + networkId, e);
-            return false;
         }
     }
 
@@ -506,7 +450,7 @@ public final class DatabaseManager {
             try (ResultSet rs = ps.executeQuery()) {
                 if (rs.next()) {
                     DriveTier tier = DriveTier.fromId(rs.getString("tier")).orElse(fallbackTier);
-                    int capacity = rs.getInt("capacity");
+                    int capacity = tier.capacity();
                     String netId = rs.getString("network_id");
                     int slot = rs.getInt("slot_index");
                     Integer slotObj = rs.wasNull() ? null : slot;
@@ -629,8 +573,8 @@ public final class DatabaseManager {
 
     private static DriveSummary readDriveSummary(ResultSet rs) throws SQLException {
         String driveUuid = rs.getString("drive_uuid");
-        DriveTier tier = DriveTier.fromId(rs.getString("tier")).orElse(DriveTier.TIER_16K);
-        int capacity = rs.getInt("capacity");
+        DriveTier tier = DriveTier.fromId(rs.getString("tier")).orElse(DriveTier.TIER_2K);
+        int capacity = tier.capacity();
         String netId = rs.getString("network_id");
         int slot = rs.getInt("slot_index");
         Integer slotObj = rs.wasNull() ? null : slot;

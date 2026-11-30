@@ -5,9 +5,7 @@ import org.bukkit.Location;
 import org.bukkit.World;
 
 import java.util.Collections;
-import java.util.HashSet;
 import java.util.Map;
-import java.util.Set;
 import java.util.TreeMap;
 import java.util.UUID;
 
@@ -20,7 +18,6 @@ public final class MENetwork {
     private final int x;
     private final int y;
     private final int z;
-    private final Set<UUID> trustedPlayers = new HashSet<>();
     private final Map<Integer, StorageDriveData> drives = new TreeMap<>();
     private int rangeBoosters;
     private boolean dimensionalCard;
@@ -72,22 +69,6 @@ public final class MENetwork {
 
     public boolean isOwner(UUID playerUuid) {
         return ownerUuid.equals(playerUuid);
-    }
-
-    public boolean canAccess(UUID playerUuid) {
-        return ownerUuid.equals(playerUuid) || trustedPlayers.contains(playerUuid);
-    }
-
-    public Set<UUID> trustedPlayers() {
-        return Collections.unmodifiableSet(trustedPlayers);
-    }
-
-    public void addTrusted(UUID playerUuid) {
-        trustedPlayers.add(playerUuid);
-    }
-
-    public boolean removeTrusted(UUID playerUuid) {
-        return trustedPlayers.remove(playerUuid);
     }
 
     public Map<Integer, StorageDriveData> drives() {

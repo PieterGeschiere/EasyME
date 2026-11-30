@@ -26,8 +26,6 @@ network:
   wireless-cross-dimension: false
   # Keep a Terminal's linked network_id in its PDC when broken
   retain-link-on-break: true
-  # Lock ME Networks to owner + trusted players only (false = anyone can access/use/break any ME system)
-  require-trust: false
 
 # Performance & Persistence
 persistence:

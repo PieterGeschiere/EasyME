@@ -56,13 +56,6 @@ public final class BlockListener implements Listener {
         this.effects = effects;
     }
 
-    private boolean canPlayerAccess(Player player, MENetwork network) {
-        if (!plugin.getConfig().getBoolean("network.require-trust", false)) {
-            return true;
-        }
-        return network.canAccess(player.getUniqueId()) || player.hasPermission("easyme.admin");
-    }
-
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onBlockPlace(BlockPlaceEvent event) {
         Player player = event.getPlayer();
@@ -91,11 +84,6 @@ public final class BlockListener implements Listener {
                 return;
             }
             MENetwork network = netOpt.get();
-            if (!canPlayerAccess(player, network)) {
-                event.setCancelled(true);
-                player.sendActionBar(ItemFactory.text("You do not have access to that ME Network.", NamedTextColor.RED));
-                return;
-            }
             int maxRange = plugin.getConfig().getInt("network.terminal-range", 64);
             if (!network.isWithinRange(block.getLocation(), maxRange, false)) {
                 event.setCancelled(true);
@@ -158,9 +146,8 @@ public final class BlockListener implements Listener {
         NetworkManager.BlockRecord record = recOpt.get();
 
         if (record.isDriveBay()) {
-            Optional<MENetwork> netOpt;
             try {
-                netOpt = networkManager.getNetworkStrict(record.networkId());
+                networkManager.getNetworkStrict(record.networkId());
             } catch (DatabaseException e) {
                 // Breaking while the DB is unreadable would delete the network without being able to return its drives.
                 event.setCancelled(true);
@@ -168,14 +155,6 @@ public final class BlockListener implements Listener {
                         "ME database unavailable - the Drive Bay cannot be broken right now. Try again shortly.",
                         NamedTextColor.RED));
                 return;
-            }
-            if (netOpt.isPresent()) {
-                MENetwork network = netOpt.get();
-                if (!canPlayerAccess(player, network)) {
-                    event.setCancelled(true);
-                    player.sendActionBar(ItemFactory.text("You do not have permission to break this ME Drive Bay.", NamedTextColor.RED));
-                    return;
-                }
             }
             // Harmless if a later plugin cancels (a cancelled break drops nothing).
             event.setDropItems(false);
@@ -276,10 +255,6 @@ public final class BlockListener implements Listener {
                             return;
                         }
                         MENetwork network = netOpt.get();
-                        if (!canPlayerAccess(player, network)) {
-                            player.sendActionBar(ItemFactory.text("You are not trusted on this ME Network.", NamedTextColor.RED));
-                            return;
-                        }
                         boolean wireless = itemFactory.isWirelessTerminal(hand);
                         itemFactory.updateLinkLore(hand, network.networkId().toString(), wireless);
                         effects.playLinked(player, clicked.getLocation(), wireless);
@@ -297,10 +272,6 @@ public final class BlockListener implements Listener {
                             return;
                         }
                         MENetwork network = netOpt.get();
-                        if (!canPlayerAccess(player, network)) {
-                            player.sendActionBar(ItemFactory.text("You are not trusted on this ME Network.", NamedTextColor.RED));
-                            return;
-                        }
                         effects.playOpenDriveBay(player);
                         guiManager.openDriveBay(player, network);
                         return;
@@ -315,10 +286,6 @@ public final class BlockListener implements Listener {
                         return;
                     }
                     MENetwork network = netOpt.get();
-                    if (!canPlayerAccess(player, network)) {
-                        player.sendActionBar(ItemFactory.text("You are not trusted on this ME Network.", NamedTextColor.RED));
-                        return;
-                    }
                     int maxRange = plugin.getConfig().getInt("network.terminal-range", 64);
                     if (!network.isWithinRange(clicked.getLocation(), maxRange, false)) {
                         player.sendActionBar(ItemFactory.text("This Terminal is out of range of its ME Drive Bay.", NamedTextColor.RED));
@@ -346,10 +313,6 @@ public final class BlockListener implements Listener {
                 return;
             }
             MENetwork network = netOpt.get();
-            if (!canPlayerAccess(player, network)) {
-                player.sendActionBar(ItemFactory.text("You are not trusted on this ME Network.", NamedTextColor.RED));
-                return;
-            }
             int baseRange = plugin.getConfig().getInt("network.terminal-range", 64);
             int bonusPerBooster = plugin.getConfig().getInt("network.range-booster-bonus", 64);
             boolean hasDimCard = network.hasDimensionalCard();

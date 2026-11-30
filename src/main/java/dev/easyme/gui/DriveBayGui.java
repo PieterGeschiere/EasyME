@@ -14,7 +14,6 @@ import org.bukkit.OfflinePlayer;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
-import org.bukkit.inventory.meta.SkullMeta;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -26,7 +25,6 @@ public final class DriveBayGui {
     public static final int DRIVE_SLOT_START = 9;
     public static final int DRIVE_SLOT_END = 17;
     public static final int SLOT_RANGE_BOOSTER = 20;
-    public static final int SLOT_TRUST_MANAGER = 22;
     public static final int SLOT_DIMENSIONAL_CARD = 24;
 
     private final ItemFactory itemFactory;
@@ -65,14 +63,13 @@ public final class DriveBayGui {
             }
         }
 
-        // Row 3 (18-26): Upgrades & Trust Manager
+        // Row 3 (18-26): Wireless Upgrades
         for (int i = 18; i < 27; i++) {
             inv.setItem(i, filler);
         }
         inv.setItem(SLOT_RANGE_BOOSTER, network.rangeBoosters() > 0
                 ? itemFactory.asDisplayCopy(itemFactory.createRangeBooster(network.rangeBoosters()))
                 : createRangeBoosterPlaceholder());
-        inv.setItem(SLOT_TRUST_MANAGER, createTrustManagerItem(network));
         inv.setItem(SLOT_DIMENSIONAL_CARD, network.hasDimensionalCard()
                 ? itemFactory.asDisplayCopy(itemFactory.createDimensionalCard())
                 : createDimensionalCardPlaceholder());
@@ -146,21 +143,6 @@ public final class DriveBayGui {
         ));
         pane.setItemMeta(meta);
         return pane;
-    }
-
-    private ItemStack createTrustManagerItem(MENetwork network) {
-        ItemStack item = new ItemStack(Material.PLAYER_HEAD);
-        SkullMeta meta = (SkullMeta) item.getItemMeta();
-        meta.setOwningPlayer(Bukkit.getOfflinePlayer(network.ownerUuid()));
-        meta.displayName(ItemFactory.text("Trust Manager", NamedTextColor.GOLD).decorate(TextDecoration.BOLD));
-        meta.lore(List.of(
-                ItemFactory.text("Trusted Players: ", NamedTextColor.GRAY)
-                        .append(ItemFactory.text(String.valueOf(network.trustedPlayers().size()), NamedTextColor.GREEN)),
-                Component.empty(),
-                ItemFactory.text("Click to manage network access.", NamedTextColor.YELLOW)
-        ));
-        item.setItemMeta(meta);
-        return item;
     }
 
     public static ItemStack createFiller() {

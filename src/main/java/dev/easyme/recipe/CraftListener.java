@@ -120,8 +120,8 @@ public final class CraftListener implements Listener {
         }
         NamespacedKey key = keyed.getKey();
 
-        // Base 16k Storage Drive craft: enforce single-craft with empty cursor so every drive gets a unique UUID
-        if (recipeManager.drive16kKey.equals(key)) {
+        // Base 2k Storage Drive craft: enforce single-craft with empty cursor so every drive gets a unique UUID
+        if (recipeManager.drive2kKey.equals(key)) {
             if (!isSafeSingleCraftClick(event)) {
                 event.setCancelled(true);
                 event.getWhoClicked().sendMessage(ItemFactory.text(
@@ -129,7 +129,7 @@ public final class CraftListener implements Listener {
                 return;
             }
             String newUuid = UUID.randomUUID().toString();
-            ItemStack crafted = itemFactory.createStorageDrive(DriveTier.TIER_16K, newUuid, 0L);
+            ItemStack crafted = itemFactory.createStorageDrive(DriveTier.TIER_2K, newUuid, 0L);
             event.setCurrentItem(crafted);
             return;
         }
@@ -178,8 +178,8 @@ public final class CraftListener implements Listener {
         if (resultUuidOpt.isEmpty()) {
             return;
         }
-        if (recipeManager.drive16kKey.equals(key)) {
-            networkManager.registerNewDriveAsync(resultUuidOpt.get(), DriveTier.TIER_16K);
+        if (recipeManager.drive2kKey.equals(key)) {
+            networkManager.registerNewDriveAsync(resultUuidOpt.get(), DriveTier.TIER_2K);
             return;
         }
         RecipeManager.UpgradeSpec upgrade = recipeManager.getUpgradeSpec(key);

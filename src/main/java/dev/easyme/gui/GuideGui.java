@@ -161,10 +161,10 @@ public final class GuideGui {
         ItemStack driveBay = itemFactory.createDriveBay();
         ItemStack terminal = itemFactory.createTerminal(null);
         ItemStack wirelessTerminal = itemFactory.createWirelessTerminal(null);
-        ItemStack drive16k = itemFactory.createRecipePreviewDrive(DriveTier.TIER_16K);
-        ItemStack drive64k = itemFactory.createRecipePreviewDrive(DriveTier.TIER_64K);
+        ItemStack drive2k = itemFactory.createRecipePreviewDrive(DriveTier.TIER_2K);
+        ItemStack drive8k = itemFactory.createRecipePreviewDrive(DriveTier.TIER_8K);
+        ItemStack drive32k = itemFactory.createRecipePreviewDrive(DriveTier.TIER_32K);
         ItemStack drive256k = itemFactory.createRecipePreviewDrive(DriveTier.TIER_256K);
-        ItemStack drive1m = itemFactory.createRecipePreviewDrive(DriveTier.TIER_1M);
         ItemStack rangeBooster = itemFactory.createRangeBooster(1);
         ItemStack dimensionalCard = itemFactory.createDimensionalCard();
 
@@ -187,29 +187,29 @@ public final class GuideGui {
                         null, redstoneBlock, null
                 }, List.of("Center slot requires a crafted", "ME Terminal (keeps link if linked).")),
 
-                new RecipeEntry("16k Storage Drive", drive16k, new ItemStack[]{
+                new RecipeEntry("2k Storage Drive", drive2k, new ItemStack[]{
                         glass, redstone, glass,
                         redstone, chest, redstone,
                         iron, iron, iron
-                }, List.of("Stores 16,384 items (256 stacks).", "Craft one at a time.")),
+                }, List.of("Stores 2,048 items (32 stacks).", "Craft one at a time.")),
 
-                new RecipeEntry("64k Storage Drive", drive64k, new ItemStack[]{
+                new RecipeEntry("8k Storage Drive", drive8k, new ItemStack[]{
                         redstone, gold, redstone,
-                        gold, drive16k, gold,
+                        gold, drive2k, gold,
                         redstone, gold, redstone
-                }, List.of("Upgrades a 16k Drive to 65,536 items.", "Preserves all stored items!")),
+                }, List.of("Upgrades a 2k Drive to 8,192 items.", "Preserves all stored items!")),
+
+                new RecipeEntry("32k Storage Drive", drive32k, new ItemStack[]{
+                        glowstone, diamond, glowstone,
+                        diamond, drive8k, diamond,
+                        glowstone, diamond, glowstone
+                }, List.of("Upgrades an 8k Drive to 32,768 items.", "Preserves all stored items!")),
 
                 new RecipeEntry("256k Storage Drive", drive256k, new ItemStack[]{
-                        glowstone, diamond, glowstone,
-                        diamond, drive64k, diamond,
-                        glowstone, diamond, glowstone
-                }, List.of("Upgrades a 64k Drive to 262,144 items.", "Preserves all stored items!")),
-
-                new RecipeEntry("1M Storage Drive", drive1m, new ItemStack[]{
                         amethyst, netherite, amethyst,
-                        diamond, drive256k, diamond,
+                        diamond, drive32k, diamond,
                         amethyst, netherStar, amethyst
-                }, List.of("Upgrades a 256k Drive to 1,048,576 items.", "Preserves all stored items!")),
+                }, List.of("Upgrades a 32k Drive to 262,144 items.", "Preserves all stored items!")),
 
                 new RecipeEntry("Wireless Range Booster", rangeBooster, new ItemStack[]{
                         netheriteScrap, eyeOfEnder, netheriteScrap,

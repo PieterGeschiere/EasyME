@@ -9,7 +9,6 @@ public final class MEGuiHolder implements InventoryHolder {
     public enum GuiType {
         DRIVE_BAY,
         TERMINAL,
-        TRUST_MANAGER,
         GUIDE_INDEX,
         GUIDE_RECIPE
     }

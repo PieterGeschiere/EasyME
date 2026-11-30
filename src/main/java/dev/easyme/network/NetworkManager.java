@@ -264,25 +264,6 @@ public final class NetworkManager {
     }
 
     // -------------------------------------------------------------------------
-    // Trust Management
-    // -------------------------------------------------------------------------
-
-    public void addTrusted(MENetwork network, UUID playerUuid) {
-        network.addTrusted(playerUuid);
-        UUID networkId = network.networkId();
-        writer.submit("add-trusted", () -> db.addTrusted(networkId, playerUuid));
-    }
-
-    public boolean removeTrusted(MENetwork network, UUID playerUuid) {
-        boolean removed = network.removeTrusted(playerUuid);
-        if (removed) {
-            UUID networkId = network.networkId();
-            writer.submit("remove-trusted", () -> db.removeTrusted(networkId, playerUuid));
-        }
-        return removed;
-    }
-
-    // -------------------------------------------------------------------------
     // Network Wireless Upgrades
     // -------------------------------------------------------------------------
 

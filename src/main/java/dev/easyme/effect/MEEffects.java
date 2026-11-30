@@ -142,10 +142,10 @@ public final class MEEffects {
             return;
         }
         Color tierColor = switch (newTier) {
-            case TIER_16K -> Color.fromRGB(0x55, 0xFF, 0x55);
-            case TIER_64K -> Color.fromRGB(0xFF, 0xAA, 0x00);
-            case TIER_256K -> Color.fromRGB(0x55, 0xFF, 0xFF);
-            case TIER_1M -> Color.fromRGB(0xFF, 0x55, 0xFF);
+            case TIER_2K -> Color.fromRGB(0x55, 0xFF, 0x55);
+            case TIER_8K -> Color.fromRGB(0xFF, 0xAA, 0x00);
+            case TIER_32K -> Color.fromRGB(0x55, 0xFF, 0xFF);
+            case TIER_256K -> Color.fromRGB(0xFF, 0x55, 0xFF);
         };
         Particle.DustOptions dust = new Particle.DustOptions(tierColor, 0.85f);
         Location center = player.getLocation().add(0, 1.1, 0);
@@ -225,14 +225,6 @@ public final class MEEffects {
 
     public void playSearchCleared(Player player) {
         playSound(player, Sound.UI_BUTTON_CLICK, 0.35f, 0.85f);
-    }
-
-    public void playTrustAdded(Player player) {
-        playSound(player, Sound.ENTITY_EXPERIENCE_ORB_PICKUP, 0.45f, 1.5f);
-    }
-
-    public void playTrustRemoved(Player player) {
-        playSound(player, Sound.BLOCK_NOTE_BLOCK_BASS, 0.4f, 0.9f);
     }
 
     public void playError(Player player) {

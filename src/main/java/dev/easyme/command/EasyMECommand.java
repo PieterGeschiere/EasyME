@@ -28,7 +28,7 @@ import java.util.UUID;
 public final class EasyMECommand implements CommandExecutor, TabCompleter {
     private static final List<String> ITEM_IDS = List.of(
             "drive_bay", "terminal", "wireless_terminal",
-            "drive_16k", "drive_64k", "drive_256k", "drive_1m",
+            "drive_2k", "drive_8k", "drive_32k", "drive_256k",
             "range_booster", "dimensional_card"
     );
     private static final int MAX_LIST_RESULTS = 20;
@@ -110,7 +110,7 @@ public final class EasyMECommand implements CommandExecutor, TabCompleter {
     private void handleGive(CommandSender sender, String[] args) {
         if (args.length < 3) {
             sender.sendMessage(ItemFactory.text(
-                    "Usage: /easyme give <player> <drive_bay|terminal|wireless_terminal|drive_16k|drive_64k|drive_256k|drive_1m>",
+                    "Usage: /easyme give <player> <drive_bay|terminal|wireless_terminal|drive_2k|drive_8k|drive_32k|drive_256k>",
                     NamedTextColor.YELLOW));
             return;
         }
@@ -124,10 +124,10 @@ public final class EasyMECommand implements CommandExecutor, TabCompleter {
             case "drive_bay" -> itemFactory.createDriveBay();
             case "terminal" -> itemFactory.createTerminal(null);
             case "wireless_terminal" -> itemFactory.createWirelessTerminal(null);
-            case "drive_16k" -> createAndRegisterDrive(DriveTier.TIER_16K);
-            case "drive_64k" -> createAndRegisterDrive(DriveTier.TIER_64K);
+            case "drive_2k" -> createAndRegisterDrive(DriveTier.TIER_2K);
+            case "drive_8k" -> createAndRegisterDrive(DriveTier.TIER_8K);
+            case "drive_32k" -> createAndRegisterDrive(DriveTier.TIER_32K);
             case "drive_256k" -> createAndRegisterDrive(DriveTier.TIER_256K);
-            case "drive_1m" -> createAndRegisterDrive(DriveTier.TIER_1M);
             case "range_booster" -> itemFactory.createRangeBooster(1);
             case "dimensional_card" -> itemFactory.createDimensionalCard();
             default -> null;

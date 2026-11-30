@@ -107,12 +107,12 @@ class WriteOrderingAndSafetyTest {
 
     private static StorageDriveData.DriveFlushSnapshot items(String drive, long amount) {
         byte[] data = "item-bytes".getBytes(StandardCharsets.UTF_8);
-        return new StorageDriveData.DriveFlushSnapshot(drive, DriveTier.TIER_16K, 16_384, null, null, false,
+        return new StorageDriveData.DriveFlushSnapshot(drive, DriveTier.TIER_2K, 2_048, null, null, false,
                 Map.of("H", new StorageDriveData.ItemSnapshot("H", data, amount)), Set.of());
     }
 
     private static StorageDriveData.DriveFlushSnapshot meta(String drive, String net, Integer slot) {
-        return new StorageDriveData.DriveFlushSnapshot(drive, DriveTier.TIER_16K, 16_384, net, slot, true, Map.of(), Set.of());
+        return new StorageDriveData.DriveFlushSnapshot(drive, DriveTier.TIER_2K, 2_048, net, slot, true, Map.of(), Set.of());
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -187,9 +187,9 @@ class WriteOrderingAndSafetyTest {
         db.flushSnapshots(List.of(meta(drive, null, null), items(drive, 7)));
 
         StorageDriveData.DriveFlushSnapshot withdrewAll = new StorageDriveData.DriveFlushSnapshot(
-                drive, DriveTier.TIER_16K, 16_384, null, null, false, Map.of(), Set.of("H"));
+                drive, DriveTier.TIER_2K, 2_048, null, null, false, Map.of(), Set.of("H"));
         StorageDriveData.DriveFlushSnapshot redeposited = new StorageDriveData.DriveFlushSnapshot(
-                drive, DriveTier.TIER_16K, 16_384, null, null, false,
+                drive, DriveTier.TIER_2K, 2_048, null, null, false,
                 Map.of("H", new StorageDriveData.ItemSnapshot("H", data, 3)), Set.of());
         assertTrue(db.flushSnapshots(List.of(withdrewAll, redeposited)));
         assertEquals(3L, rawLong("SELECT amount FROM drive_items WHERE drive_uuid='" + drive + "'"),
@@ -206,7 +206,7 @@ class WriteOrderingAndSafetyTest {
         db.flushSnapshots(List.of(meta(drive, null, null), items(drive, 100)));
         DatabaseManager broken = new DatabaseManager("jdbc:sqlite:" + tempDir.resolve("safety.db").toAbsolutePath(), LOG);
         broken.close();
-        assertThrows(DatabaseException.class, () -> broken.loadOrCreateDrive(drive, DriveTier.TIER_16K));
+        assertThrows(DatabaseException.class, () -> broken.loadOrCreateDrive(drive, DriveTier.TIER_2K));
         assertTrue(broken.isDriveMountedInDb(drive), "mount check must fail closed");
     }
 
@@ -226,8 +226,8 @@ class WriteOrderingAndSafetyTest {
     void upgradeOfUnregisteredDriveDoesNotDeadlockSingleConnectionPool() {
         String drive = UUID.randomUUID().toString();
         assertTimeoutPreemptively(Duration.ofSeconds(5), () ->
-                assertTrue(db.upgradeDriveTier(drive, DriveTier.TIER_64K)));
-        assertEquals(1L, safeLong("SELECT COUNT(*) FROM drives WHERE drive_uuid='" + drive + "' AND capacity=65536"));
+                assertTrue(db.upgradeDriveTier(drive, DriveTier.TIER_8K)));
+        assertEquals(1L, safeLong("SELECT COUNT(*) FROM drives WHERE drive_uuid='" + drive + "' AND capacity=8192"));
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -238,23 +238,23 @@ class WriteOrderingAndSafetyTest {
     void insertDriveRefusesDoubleMountAndNeverDowngradesTier() throws Exception {
         String drive = UUID.randomUUID().toString();
         db.flushSnapshots(List.of(new StorageDriveData.DriveFlushSnapshot(
-                drive, DriveTier.TIER_1M, DriveTier.TIER_1M.capacity(), null, null, true, Map.of(), Set.of())));
+                drive, DriveTier.TIER_256K, DriveTier.TIER_256K.capacity(), null, null, true, Map.of(), Set.of())));
 
         MENetwork seed = new MENetwork(UUID.randomUUID(), UUID.randomUUID(), "world", 0, 64, 0);
         db.insertNetwork(seed);
         MENetwork network = manager.getNetwork(seed.networkId()).orElseThrow();
 
-        // Item label is stale (16k) but the stored drive is 1M: must stay 1M.
-        StorageDriveData mounted = manager.insertDrive(network, 0, drive, DriveTier.TIER_16K);
+        // Item label is stale (2k) but the stored drive is 256k: must stay 256k.
+        StorageDriveData mounted = manager.insertDrive(network, 0, drive, DriveTier.TIER_2K);
         assertNotNull(mounted);
-        assertEquals(DriveTier.TIER_1M, mounted.tier());
+        assertEquals(DriveTier.TIER_256K, mounted.tier());
 
         // A second item carrying the same drive uuid must not mount a second live copy.
-        assertNull(manager.insertDrive(network, 1, drive, DriveTier.TIER_1M));
+        assertNull(manager.insertDrive(network, 1, drive, DriveTier.TIER_256K));
         assertEquals(1, network.driveCount());
 
         // Slot already occupied by another drive.
-        assertNull(manager.insertDrive(network, 0, UUID.randomUUID().toString(), DriveTier.TIER_16K));
+        assertNull(manager.insertDrive(network, 0, UUID.randomUUID().toString(), DriveTier.TIER_2K));
     }
 
     @Test
@@ -263,9 +263,9 @@ class WriteOrderingAndSafetyTest {
         MENetwork network = new MENetwork(UUID.randomUUID(), UUID.randomUUID(), "world", 0, 64, 0);
         db.insertNetwork(network);
 
-        assertNotNull(manager.insertDrive(network, 2, drive, DriveTier.TIER_16K));
+        assertNotNull(manager.insertDrive(network, 2, drive, DriveTier.TIER_2K));
         assertNotNull(manager.removeDrive(network, 2));
-        assertNotNull(manager.insertDrive(network, 4, drive, DriveTier.TIER_16K));
+        assertNotNull(manager.insertDrive(network, 4, drive, DriveTier.TIER_2K));
         manager.shutdownAndFlushSync();
 
         assertEquals(network.networkId().toString(), rawString("SELECT network_id FROM drives WHERE drive_uuid='" + drive + "'"));
@@ -282,7 +282,7 @@ class WriteOrderingAndSafetyTest {
         String drive = UUID.randomUUID().toString();
         MENetwork network = new MENetwork(UUID.randomUUID(), UUID.randomUUID(), "world", 5, 64, 5);
         db.insertNetwork(network);
-        assertNotNull(manager.insertDrive(network, 0, drive, DriveTier.TIER_16K));
+        assertNotNull(manager.insertDrive(network, 0, drive, DriveTier.TIER_2K));
         manager.shutdownAndFlushSync();
         manager = new NetworkManager(fakePlugin(), db, null, null);
 

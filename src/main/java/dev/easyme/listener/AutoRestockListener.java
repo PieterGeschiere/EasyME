@@ -190,19 +190,18 @@ public final class AutoRestockListener implements Listener {
 
     private MENetwork findActiveRestockNetwork(Player player) {
         PlayerInventory inv = player.getInventory();
-        boolean requireTrust = plugin.getConfig().getBoolean("network.require-trust", false);
         int baseRange = plugin.getConfig().getInt("network.terminal-range", 64);
         int bonusPerBooster = plugin.getConfig().getInt("network.range-booster-bonus", 64);
         boolean globalCrossDim = plugin.getConfig().getBoolean("network.wireless-cross-dimension", false);
 
         // Check offhand + main inventory (slots 0-35)
         ItemStack offhand = inv.getItemInOffHand();
-        MENetwork fromOffhand = checkWirelessItem(offhand, player, requireTrust, baseRange, bonusPerBooster, globalCrossDim);
+        MENetwork fromOffhand = checkWirelessItem(offhand, player, baseRange, bonusPerBooster, globalCrossDim);
         if (fromOffhand != null) {
             return fromOffhand;
         }
         for (int slot = 0; slot < 36; slot++) {
-            MENetwork net = checkWirelessItem(inv.getItem(slot), player, requireTrust, baseRange, bonusPerBooster, globalCrossDim);
+            MENetwork net = checkWirelessItem(inv.getItem(slot), player, baseRange, bonusPerBooster, globalCrossDim);
             if (net != null) {
                 return net;
             }
@@ -213,7 +212,6 @@ public final class AutoRestockListener implements Listener {
     private MENetwork checkWirelessItem(
             ItemStack item,
             Player player,
-            boolean requireTrust,
             int baseRange,
             int bonusPerBooster,
             boolean globalCrossDim
@@ -230,9 +228,6 @@ public final class AutoRestockListener implements Listener {
             return null;
         }
         MENetwork network = netOpt.get();
-        if (requireTrust && !network.canAccess(player.getUniqueId()) && !player.hasPermission("easyme.admin")) {
-            return null;
-        }
         boolean hasDimCard = network.hasDimensionalCard();
         boolean crossDim = hasDimCard || globalCrossDim;
         int effectiveRange = hasDimCard || baseRange < 0

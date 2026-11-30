@@ -18,6 +18,7 @@ import org.bukkit.event.inventory.InventoryAction;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
@@ -33,22 +34,16 @@ import java.util.Set;
 import java.util.UUID;
 
 public final class GuiManager implements Listener {
-    public record PendingTrustPrompt(UUID networkId) {
-    }
-
     private final Plugin plugin;
     private final NetworkManager networkManager;
     private final ItemFactory itemFactory;
     private final MEEffects effects;
     private final DriveBayGui driveBayGui;
     private final TerminalGui terminalGui;
-    private final TrustManagerGui trustManagerGui;
     private final GuideGui guideGui;
 
     private final Map<UUID, TerminalSession> terminalSessions = new HashMap<>();
-    private final Map<UUID, List<UUID>> trustSlots = new HashMap<>();
     private final Map<UUID, Set<UUID>> activeNetworkViewers = new HashMap<>();
-    private final Map<UUID, PendingTrustPrompt> pendingTrustPrompts = new HashMap<>();
 
     public GuiManager(Plugin plugin, NetworkManager networkManager, ItemFactory itemFactory, MEEffects effects) {
         this.plugin = plugin;
@@ -57,7 +52,6 @@ public final class GuiManager implements Listener {
         this.effects = effects;
         this.driveBayGui = new DriveBayGui(itemFactory);
         this.terminalGui = new TerminalGui(networkManager);
-        this.trustManagerGui = new TrustManagerGui();
         this.guideGui = new GuideGui(itemFactory);
     }
 
@@ -88,14 +82,6 @@ public final class GuiManager implements Listener {
         Inventory inv = terminalGui.create(network, session);
         player.openInventory(inv);
         registerViewer(netId, playerUuid);
-    }
-
-    public void openTrustManager(Player player, MENetwork network) {
-        List<UUID> slots = new ArrayList<>();
-        Inventory inv = trustManagerGui.create(network, slots);
-        player.openInventory(inv);
-        trustSlots.put(player.getUniqueId(), slots);
-        registerViewer(network.networkId(), player.getUniqueId());
     }
 
     private void safeReturnCursor(Player player) {
@@ -195,10 +181,6 @@ public final class GuiManager implements Listener {
                     }
                 }
                 case DRIVE_BAY -> driveBayGui.render(top, network);
-                case TRUST_MANAGER -> {
-                    List<UUID> slots = trustSlots.computeIfAbsent(viewerUuid, k -> new ArrayList<>());
-                    trustManagerGui.render(top, network, slots);
-                }
             }
         }
     }
@@ -220,25 +202,16 @@ public final class GuiManager implements Listener {
         }
     }
 
-    // -------------------------------------------------------------------------
-    // Trust Chat Prompt State
-    // -------------------------------------------------------------------------
-
-    public PendingTrustPrompt consumeTrustPrompt(UUID playerUuid) {
-        return pendingTrustPrompts.remove(playerUuid);
-    }
-
-    public boolean hasPendingTrustPrompt(UUID playerUuid) {
-        return pendingTrustPrompts.containsKey(playerUuid);
-    }
-
     public void clearPlayerState(UUID playerUuid) {
-        pendingTrustPrompts.remove(playerUuid);
         terminalSessions.remove(playerUuid);
-        trustSlots.remove(playerUuid);
         for (Set<UUID> set : activeNetworkViewers.values()) {
             set.remove(playerUuid);
         }
+    }
+
+    @EventHandler
+    public void onPlayerQuit(PlayerQuitEvent event) {
+        clearPlayerState(event.getPlayer().getUniqueId());
     }
 
     // -------------------------------------------------------------------------
@@ -288,18 +261,10 @@ public final class GuiManager implements Listener {
             return;
         }
         MENetwork network = netOpt.get();
-        boolean requireTrust = plugin.getConfig().getBoolean("network.require-trust", false);
-        if (requireTrust && !network.canAccess(player.getUniqueId()) && !player.hasPermission("easyme.admin")) {
-            // Trust was revoked while the GUI was open.
-            event.setCancelled(true);
-            player.closeInventory();
-            return;
-        }
 
         switch (holder.type()) {
             case DRIVE_BAY -> handleDriveBayClick(event, player, network);
             case TERMINAL -> handleTerminalClick(event, player, network);
-            case TRUST_MANAGER -> handleTrustManagerClick(event, player, network);
             case GUIDE_INDEX, GUIDE_RECIPE -> event.setCancelled(true);
         }
     }
@@ -334,8 +299,6 @@ public final class GuiManager implements Listener {
                 if (session != null && !session.awaitingSearch) {
                     terminalSessions.remove(playerUuid);
                 }
-            } else if (holder.type() == MEGuiHolder.GuiType.TRUST_MANAGER) {
-                trustSlots.remove(playerUuid);
             }
         }
     }
@@ -413,7 +376,7 @@ public final class GuiManager implements Listener {
                     player.sendActionBar(ItemFactory.text("This Storage Drive is already mounted in a Drive Bay!", NamedTextColor.RED));
                     return;
                 }
-                DriveTier tier = itemFactory.getDriveTier(clicked).orElse(DriveTier.TIER_16K);
+                DriveTier tier = itemFactory.getDriveTier(clicked).orElse(DriveTier.TIER_2K);
                 if (networkManager.insertDrive(network, emptySlot, driveUuid, tier) == null) {
                     effects.playError(player);
                     player.sendActionBar(ItemFactory.text("Could not mount this Storage Drive right now. Your drive was kept.", NamedTextColor.RED));
@@ -427,11 +390,6 @@ public final class GuiManager implements Listener {
         }
 
         event.setCancelled(true);
-
-        if (rawSlot == DriveBayGui.SLOT_TRUST_MANAGER) {
-            openTrustManager(player, network);
-            return;
-        }
 
         if (rawSlot == DriveBayGui.SLOT_RANGE_BOOSTER) {
             handleRangeBoosterSlotClick(event, player, network);
@@ -483,7 +441,7 @@ public final class GuiManager implements Listener {
                 player.sendActionBar(ItemFactory.text("This Storage Drive is already mounted in a Drive Bay!", NamedTextColor.RED));
                 return;
             }
-            DriveTier newTier = itemFactory.getDriveTier(cursor).orElse(DriveTier.TIER_16K);
+            DriveTier newTier = itemFactory.getDriveTier(cursor).orElse(DriveTier.TIER_2K);
 
             if (existing == null) {
                 if (networkManager.insertDrive(network, driveSlot, newUuid, newTier) == null) {
@@ -864,50 +822,5 @@ public final class GuiManager implements Listener {
             }
         }
         return new QuickDumpResult(totalAccepted, stacksAffected);
-    }
-
-    // -------------------------------------------------------------------------
-    // Trust Manager Interaction
-    // -------------------------------------------------------------------------
-
-    private void handleTrustManagerClick(InventoryClickEvent event, Player player, MENetwork network) {
-        event.setCancelled(true);
-        int rawSlot = event.getRawSlot();
-        int topSize = event.getView().getTopInventory().getSize();
-        if (rawSlot >= topSize) {
-            return;
-        }
-
-        if (rawSlot == TrustManagerGui.SLOT_BACK) {
-            openDriveBay(player, network);
-            return;
-        }
-
-        boolean canManage = network.isOwner(player.getUniqueId()) || player.hasPermission("easyme.admin");
-        if (!canManage) {
-            player.sendActionBar(ItemFactory.text("Only the network owner can manage trusted players.", NamedTextColor.RED));
-            return;
-        }
-
-        if (rawSlot == TrustManagerGui.SLOT_ADD_PLAYER) {
-            pendingTrustPrompts.put(player.getUniqueId(), new PendingTrustPrompt(network.networkId()));
-            safeReturnCursor(player);
-            player.closeInventory();
-            player.sendMessage(ItemFactory.text(
-                    "[EasyME] Type the username of the player to trust (or type 'cancel' to abort):", NamedTextColor.AQUA));
-            return;
-        }
-
-        if (rawSlot >= 0 && rawSlot < TrustManagerGui.MAX_DISPLAY) {
-            List<UUID> slots = trustSlots.get(player.getUniqueId());
-            if (slots != null && rawSlot < slots.size()) {
-                UUID targetUuid = slots.get(rawSlot);
-                if (networkManager.removeTrusted(network, targetUuid)) {
-                    effects.playTrustRemoved(player);
-                    player.sendActionBar(ItemFactory.text("Removed trusted player from ME Network.", NamedTextColor.YELLOW));
-                    refreshNetwork(network.networkId());
-                }
-            }
-        }
     }
 }

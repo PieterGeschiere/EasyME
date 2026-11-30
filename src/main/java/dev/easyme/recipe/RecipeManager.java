@@ -19,10 +19,10 @@ public final class RecipeManager {
     public final NamespacedKey driveBayKey;
     public final NamespacedKey terminalKey;
     public final NamespacedKey wirelessTerminalKey;
-    public final NamespacedKey drive16kKey;
-    public final NamespacedKey drive64kKey;
+    public final NamespacedKey drive2kKey;
+    public final NamespacedKey drive8kKey;
+    public final NamespacedKey drive32kKey;
     public final NamespacedKey drive256kKey;
-    public final NamespacedKey drive1mKey;
     public final NamespacedKey rangeBoosterKey;
     public final NamespacedKey dimensionalCardKey;
 
@@ -38,17 +38,17 @@ public final class RecipeManager {
         this.driveBayKey = new NamespacedKey(plugin, "me_drive_bay");
         this.terminalKey = new NamespacedKey(plugin, "me_terminal");
         this.wirelessTerminalKey = new NamespacedKey(plugin, "wireless_terminal");
-        this.drive16kKey = new NamespacedKey(plugin, "drive_16k");
-        this.drive64kKey = new NamespacedKey(plugin, "drive_64k");
+        this.drive2kKey = new NamespacedKey(plugin, "drive_2k");
+        this.drive8kKey = new NamespacedKey(plugin, "drive_8k");
+        this.drive32kKey = new NamespacedKey(plugin, "drive_32k");
         this.drive256kKey = new NamespacedKey(plugin, "drive_256k");
-        this.drive1mKey = new NamespacedKey(plugin, "drive_1m");
         this.rangeBoosterKey = new NamespacedKey(plugin, "range_booster");
         this.dimensionalCardKey = new NamespacedKey(plugin, "dimensional_card");
 
         this.upgradeRecipes = Map.of(
-                drive64kKey, new UpgradeSpec(DriveTier.TIER_16K, DriveTier.TIER_64K),
-                drive256kKey, new UpgradeSpec(DriveTier.TIER_64K, DriveTier.TIER_256K),
-                drive1mKey, new UpgradeSpec(DriveTier.TIER_256K, DriveTier.TIER_1M)
+                drive8kKey, new UpgradeSpec(DriveTier.TIER_2K, DriveTier.TIER_8K),
+                drive32kKey, new UpgradeSpec(DriveTier.TIER_8K, DriveTier.TIER_32K),
+                drive256kKey, new UpgradeSpec(DriveTier.TIER_32K, DriveTier.TIER_256K)
         );
     }
 
@@ -62,7 +62,7 @@ public final class RecipeManager {
      */
     public boolean isStatefulRecipe(NamespacedKey recipeKey) {
         return recipeKey != null
-                && (drive16kKey.equals(recipeKey)
+                && (drive2kKey.equals(recipeKey)
                 || wirelessTerminalKey.equals(recipeKey)
                 || dimensionalCardKey.equals(recipeKey)
                 || upgradeRecipes.containsKey(recipeKey));
@@ -73,10 +73,10 @@ public final class RecipeManager {
                 driveBayKey,
                 terminalKey,
                 wirelessTerminalKey,
-                drive16kKey,
-                drive64kKey,
+                drive2kKey,
+                drive8kKey,
+                drive32kKey,
                 drive256kKey,
-                drive1mKey,
                 rangeBoosterKey,
                 dimensionalCardKey
         );
@@ -86,10 +86,10 @@ public final class RecipeManager {
         registerDriveBay();
         registerTerminal();
         registerWirelessTerminal();
-        registerDrive16k();
-        registerDrive64k();
+        registerDrive2k();
+        registerDrive8k();
+        registerDrive32k();
         registerDrive256k();
-        registerDrive1m();
         registerRangeBooster();
         registerDimensionalCard();
     }
@@ -98,10 +98,10 @@ public final class RecipeManager {
         Bukkit.removeRecipe(driveBayKey);
         Bukkit.removeRecipe(terminalKey);
         Bukkit.removeRecipe(wirelessTerminalKey);
-        Bukkit.removeRecipe(drive16kKey);
-        Bukkit.removeRecipe(drive64kKey);
+        Bukkit.removeRecipe(drive2kKey);
+        Bukkit.removeRecipe(drive8kKey);
+        Bukkit.removeRecipe(drive32kKey);
         Bukkit.removeRecipe(drive256kKey);
-        Bukkit.removeRecipe(drive1mKey);
         Bukkit.removeRecipe(rangeBoosterKey);
         Bukkit.removeRecipe(dimensionalCardKey);
     }
@@ -140,8 +140,8 @@ public final class RecipeManager {
         Bukkit.addRecipe(recipe);
     }
 
-    private void registerDrive16k() {
-        ShapedRecipe recipe = new ShapedRecipe(drive16kKey, itemFactory.createRecipePreviewDrive(DriveTier.TIER_16K));
+    private void registerDrive2k() {
+        ShapedRecipe recipe = new ShapedRecipe(drive2kKey, itemFactory.createRecipePreviewDrive(DriveTier.TIER_2K));
         recipe.setCategory(CraftingBookCategory.MISC);
         recipe.shape("GRG", "RCR", "III");
         recipe.setIngredient('G', Material.GLASS);
@@ -151,8 +151,8 @@ public final class RecipeManager {
         Bukkit.addRecipe(recipe);
     }
 
-    private void registerDrive64k() {
-        ShapedRecipe recipe = new ShapedRecipe(drive64kKey, itemFactory.createRecipePreviewDrive(DriveTier.TIER_64K));
+    private void registerDrive8k() {
+        ShapedRecipe recipe = new ShapedRecipe(drive8kKey, itemFactory.createRecipePreviewDrive(DriveTier.TIER_8K));
         recipe.setCategory(CraftingBookCategory.MISC);
         recipe.shape("RGR", "GDG", "RGR");
         recipe.setIngredient('R', Material.REDSTONE);
@@ -161,8 +161,8 @@ public final class RecipeManager {
         Bukkit.addRecipe(recipe);
     }
 
-    private void registerDrive256k() {
-        ShapedRecipe recipe = new ShapedRecipe(drive256kKey, itemFactory.createRecipePreviewDrive(DriveTier.TIER_256K));
+    private void registerDrive32k() {
+        ShapedRecipe recipe = new ShapedRecipe(drive32kKey, itemFactory.createRecipePreviewDrive(DriveTier.TIER_32K));
         recipe.setCategory(CraftingBookCategory.MISC);
         recipe.shape("LDL", "DCD", "LDL");
         recipe.setIngredient('L', Material.GLOWSTONE);
@@ -171,8 +171,8 @@ public final class RecipeManager {
         Bukkit.addRecipe(recipe);
     }
 
-    private void registerDrive1m() {
-        ShapedRecipe recipe = new ShapedRecipe(drive1mKey, itemFactory.createRecipePreviewDrive(DriveTier.TIER_1M));
+    private void registerDrive256k() {
+        ShapedRecipe recipe = new ShapedRecipe(drive256kKey, itemFactory.createRecipePreviewDrive(DriveTier.TIER_256K));
         recipe.setCategory(CraftingBookCategory.MISC);
         recipe.shape("ANA", "DCD", "ASA");
         recipe.setIngredient('A', Material.AMETHYST_SHARD);

@@ -21,5 +21,5 @@ permissions:
     description: Allows using EasyME blocks, drives, and terminals
     default: true
   easyme.admin:
-    description: Allows breaking any ME network, managing any trust list, and using /easyme commands
+    description: Allows using admin /easyme commands
     default: op
