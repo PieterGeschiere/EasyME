@@ -1,0 +1,24 @@
+name: EasyME
+version: '${version}'
+main: dev.easyme.EasyMEPlugin
+api-version: '26.3'
+description: Zero-cable Applied Energistics-inspired storage network plugin for PaperMC 26.3
+authors: [EasyME]
+libraries:
+  - org.mariadb.jdbc:mariadb-java-client:3.5.3
+  - com.mysql:mysql-connector-j:9.2.0
+
+commands:
+  easyme:
+    description: EasyME administration and utility commands
+    usage: /easyme <give|reload|info>
+    aliases: [me]
+    permission: easyme.admin
+
+permissions:
+  easyme.use:
+    description: Allows using EasyME blocks, drives, and terminals
+    default: true
+  easyme.admin:
+    description: Allows breaking any ME network, managing any trust list, and using /easyme commands
+    default: op

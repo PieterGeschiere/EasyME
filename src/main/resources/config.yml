@@ -1,0 +1,31 @@
+# EasyME Configuration
+
+# Database settings
+# Supported types: sqlite (default, zero-config), mysql, mariadb
+database:
+  type: sqlite
+  sqlite:
+    file: easyme.db
+  mysql:
+    host: localhost
+    port: 3306
+    database: easyme
+    username: root
+    password: ""
+    pool-size: 8
+    use-ssl: false
+
+# Network & Terminal settings
+network:
+  # Maximum block distance between a Drive Bay and a linked Terminal / Wireless Terminal
+  # Set to -1 for unlimited range within the same world
+  terminal-range: 64
+  # Allow Wireless Terminals to open a linked Drive Bay across different dimensions/worlds
+  wireless-cross-dimension: false
+  # Keep a Terminal's linked network_id in its PDC when broken
+  retain-link-on-break: true
+
+# Performance & Persistence
+persistence:
+  # Interval in seconds to asynchronously flush dirty drive data to the database
+  flush-interval-seconds: 5
