@@ -43,7 +43,7 @@ public final class EasyMEPlugin extends JavaPlugin {
 
         PluginCommand cmd = getCommand("easyme");
         if (cmd != null) {
-            EasyMECommand executor = new EasyMECommand(this, itemFactory, networkManager);
+            EasyMECommand executor = new EasyMECommand(this, itemFactory, networkManager, guiManager);
             cmd.setExecutor(executor);
             cmd.setTabCompleter(executor);
         }

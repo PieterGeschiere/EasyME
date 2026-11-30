@@ -17,6 +17,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.sql.Types;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -517,6 +518,89 @@ public final class DatabaseManager {
             logger.log(Level.SEVERE, "Failed to load drive item counts", e);
         }
         return counts;
+    }
+
+    public record DriveSummary(
+            String driveUuid,
+            DriveTier tier,
+            int capacity,
+            long storedItems,
+            String networkId,
+            Integer slotIndex
+    ) {
+        public boolean isMounted() {
+            return networkId != null && !networkId.isBlank();
+        }
+    }
+
+    public List<DriveSummary> listDrives(boolean onlyUnmounted) {
+        String sql = """
+                SELECT d.drive_uuid, d.tier, d.capacity, d.network_id, d.slot_index,
+                       COALESCE(SUM(i.amount), 0) AS total
+                FROM drives d
+                LEFT JOIN drive_items i ON d.drive_uuid = i.drive_uuid
+                %s
+                GROUP BY d.drive_uuid, d.tier, d.capacity, d.network_id, d.slot_index
+                ORDER BY total DESC, d.drive_uuid ASC
+                """.formatted(onlyUnmounted ? "WHERE d.network_id IS NULL" : "");
+        List<DriveSummary> results = new ArrayList<>();
+        try (Connection conn = dataSource.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                results.add(readDriveSummary(rs));
+            }
+        } catch (SQLException e) {
+            throw new DatabaseException("Failed to list drives", e);
+        }
+        return results;
+    }
+
+    public List<DriveSummary> findDrivesByPrefix(String uuidPrefix) {
+        String sql = """
+                SELECT d.drive_uuid, d.tier, d.capacity, d.network_id, d.slot_index,
+                       COALESCE(SUM(i.amount), 0) AS total
+                FROM drives d
+                LEFT JOIN drive_items i ON d.drive_uuid = i.drive_uuid
+                WHERE LOWER(d.drive_uuid) LIKE ?
+                GROUP BY d.drive_uuid, d.tier, d.capacity, d.network_id, d.slot_index
+                ORDER BY total DESC, d.drive_uuid ASC
+                """;
+        List<DriveSummary> results = new ArrayList<>();
+        try (Connection conn = dataSource.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, uuidPrefix.toLowerCase(java.util.Locale.ROOT) + "%");
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    results.add(readDriveSummary(rs));
+                }
+            }
+        } catch (SQLException e) {
+            throw new DatabaseException("Failed to find drives by prefix " + uuidPrefix, e);
+        }
+        return results;
+    }
+
+    public boolean detachDrive(String driveUuid) {
+        String sql = "UPDATE drives SET network_id = NULL, slot_index = NULL WHERE drive_uuid = ?";
+        try (Connection conn = dataSource.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, driveUuid);
+            ps.executeUpdate();
+            return true;
+        } catch (SQLException e) {
+            logger.log(Level.SEVERE, "Failed to detach drive " + driveUuid, e);
+            return false;
+        }
+    }
+
+    private static DriveSummary readDriveSummary(ResultSet rs) throws SQLException {
+        String driveUuid = rs.getString("drive_uuid");
+        DriveTier tier = DriveTier.fromId(rs.getString("tier")).orElse(DriveTier.TIER_16K);
+        int capacity = rs.getInt("capacity");
+        String netId = rs.getString("network_id");
+        int slot = rs.getInt("slot_index");
+        Integer slotObj = rs.wasNull() ? null : slot;
+        long total = rs.getLong("total");
+        return new DriveSummary(driveUuid, tier, capacity, total, netId, slotObj);
     }
 
     public boolean isDriveMountedInDb(String driveUuid) {

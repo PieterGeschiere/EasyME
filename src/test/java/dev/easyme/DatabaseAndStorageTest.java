@@ -91,6 +91,63 @@ class DatabaseAndStorageTest {
     }
 
     @Test
+    void adminDriveRecoveryQueriesAndForceDetach(@TempDir Path tempDir) {
+        Path dbFile = tempDir.resolve("test-recovery.db");
+        DatabaseManager db = new DatabaseManager("jdbc:sqlite:" + dbFile.toAbsolutePath(), Logger.getLogger("EasyME-Test"));
+        try {
+            UUID networkId = UUID.randomUUID();
+            db.insertNetwork(new MENetwork(networkId, UUID.randomUUID(), "world", 1, 64, 1));
+
+            String mountedUuid = "aaaa1111-0000-0000-0000-000000000001";
+            String orphanUuid = "bbbb2222-0000-0000-0000-000000000002";
+            byte[] itemBytes = "diamond-mock".getBytes(StandardCharsets.UTF_8);
+            String hash = ItemHasher.sha256(itemBytes);
+
+            assertTrue(db.flushSnapshots(List.of(
+                    new StorageDriveData.DriveFlushSnapshot(
+                            mountedUuid, DriveTier.TIER_64K, DriveTier.TIER_64K.capacity(),
+                            networkId.toString(), 2, true,
+                            Map.of(hash, new StorageDriveData.ItemSnapshot(hash, itemBytes, 500L)),
+                            Set.of()
+                    ),
+                    new StorageDriveData.DriveFlushSnapshot(
+                            orphanUuid, DriveTier.TIER_256K, DriveTier.TIER_256K.capacity(),
+                            null, null, true,
+                            Map.of(hash, new StorageDriveData.ItemSnapshot(hash, itemBytes, 12_000L)),
+                            Set.of()
+                    )
+            )));
+
+            // Only unmounted returns just the orphaned drive
+            List<DatabaseManager.DriveSummary> unmounted = db.listDrives(true);
+            assertEquals(1, unmounted.size());
+            assertEquals(orphanUuid, unmounted.getFirst().driveUuid());
+            assertEquals(12_000L, unmounted.getFirst().storedItems());
+            assertFalse(unmounted.getFirst().isMounted());
+
+            // All returns both, ordered by storedItems DESC
+            List<DatabaseManager.DriveSummary> all = db.listDrives(false);
+            assertEquals(2, all.size());
+            assertEquals(orphanUuid, all.get(0).driveUuid());
+            assertEquals(mountedUuid, all.get(1).driveUuid());
+            assertTrue(all.get(1).isMounted());
+
+            // Prefix lookup is case-insensitive
+            List<DatabaseManager.DriveSummary> found = db.findDrivesByPrefix("AAAA1111");
+            assertEquals(1, found.size());
+            assertEquals(mountedUuid, found.getFirst().driveUuid());
+
+            // Force detach clears network_id/slot_index while preserving all stored items
+            assertTrue(db.detachDrive(mountedUuid));
+            assertFalse(db.isDriveMountedInDb(mountedUuid));
+            assertEquals(500L, db.queryDriveStoredCount(mountedUuid));
+            assertEquals(2, db.listDrives(true).size());
+        } finally {
+            db.close();
+        }
+    }
+
+    @Test
     void networkTrustAndRangeChecks() {
         UUID owner = UUID.randomUUID();
         UUID friend = UUID.randomUUID();

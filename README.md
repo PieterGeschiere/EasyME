@@ -57,6 +57,8 @@ All recipes are shaped 3×3 crafting table recipes:
 | Command | Description | Permission |
 | --- | --- | --- |
 | `/easyme give <player> <item>` | Give an EasyME block, terminal, or storage drive | `easyme.admin` |
+| `/easyme drives [orphaned\|all]` | List unmounted/orphaned (or all) drives with clickable recovery suggestions | `easyme.admin` |
+| `/easyme recover <uuid_prefix> [player] [--force]` | Re-issue a Storage Drive item by UUID or prefix (`--force` detaches a mounted drive) | `easyme.admin` |
 | `/easyme reload` | Reload `config.yml` and flush interval | `easyme.admin` |
 | `/easyme info` | Display plugin version, DB backend, and range settings | `easyme.admin` |
 

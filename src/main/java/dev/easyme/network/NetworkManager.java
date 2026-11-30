@@ -381,6 +381,75 @@ public final class NetworkManager {
     }
 
     // -------------------------------------------------------------------------
+    // Admin Drive Recovery
+    // -------------------------------------------------------------------------
+
+    public List<DatabaseManager.DriveSummary> listDrives(boolean onlyUnmounted) {
+        List<DatabaseManager.DriveSummary> rows = db.listDrives(onlyUnmounted);
+        List<DatabaseManager.DriveSummary> enriched = new ArrayList<>(rows.size());
+        for (DatabaseManager.DriveSummary row : rows) {
+            enriched.add(enrichSummaryWithLiveState(row));
+        }
+        return enriched;
+    }
+
+    public List<DatabaseManager.DriveSummary> findDrivesByPrefix(String prefix) {
+        List<DatabaseManager.DriveSummary> rows = db.findDrivesByPrefix(prefix);
+        List<DatabaseManager.DriveSummary> enriched = new ArrayList<>(rows.size());
+        for (DatabaseManager.DriveSummary row : rows) {
+            enriched.add(enrichSummaryWithLiveState(row));
+        }
+        return enriched;
+    }
+
+    /**
+     * Force-detaches a drive from any mounted network (in memory + queued to DB) for admin recovery
+     * (e.g., when a Drive Bay block was removed by WorldEdit without firing BlockBreakEvent).
+     *
+     * @return the networkId the drive was detached from (if any), so callers can refresh open GUIs
+     */
+    public Optional<UUID> forceDetachDrive(String driveUuid) {
+        UUID detachedFrom = null;
+        for (MENetwork net : networkCache.values()) {
+            for (Map.Entry<Integer, StorageDriveData> entry : new ArrayList<>(net.drives().entrySet())) {
+                if (entry.getValue().driveUuid().equals(driveUuid)) {
+                    StorageDriveData removed = net.removeDrive(entry.getKey());
+                    if (removed != null) {
+                        removed.detach();
+                        detachedDriveCache.put(driveUuid, removed);
+                        driveCountCache.put(driveUuid, removed.totalStored());
+                        submitSnapshots(List.of(removed.drainDirtySnapshot()));
+                        detachedFrom = net.networkId();
+                    }
+                }
+            }
+        }
+        if (detachedFrom == null) {
+            writer.submit("force-detach-drive " + driveUuid, () -> db.detachDrive(driveUuid));
+        }
+        return Optional.ofNullable(detachedFrom);
+    }
+
+    private DatabaseManager.DriveSummary enrichSummaryWithLiveState(DatabaseManager.DriveSummary row) {
+        for (MENetwork net : networkCache.values()) {
+            for (StorageDriveData drive : net.drives().values()) {
+                if (drive.driveUuid().equals(row.driveUuid())) {
+                    return new DatabaseManager.DriveSummary(
+                            drive.driveUuid(), drive.tier(), drive.capacity(),
+                            drive.totalStored(), net.networkId().toString(), drive.slotIndex());
+                }
+            }
+        }
+        StorageDriveData detached = detachedDriveCache.get(row.driveUuid());
+        if (detached != null) {
+            return new DatabaseManager.DriveSummary(
+                    detached.driveUuid(), detached.tier(), detached.capacity(),
+                    detached.totalStored(), null, null);
+        }
+        return row;
+    }
+
+    // -------------------------------------------------------------------------
     // Storage Operations (Deposit / Withdraw / Aggregate)
     // -------------------------------------------------------------------------
 
