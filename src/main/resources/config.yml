@@ -20,6 +20,8 @@ network:
   # Maximum block distance between a Drive Bay and a linked Terminal / Wireless Terminal
   # Set to -1 for unlimited range within the same world
   terminal-range: 64
+  # Extra blocks added to a network's Wireless Terminal range per Wireless Range Booster installed
+  range-booster-bonus: 64
   # Allow Wireless Terminals to open a linked Drive Bay across different dimensions/worlds
   wireless-cross-dimension: false
   # Keep a Terminal's linked network_id in its PDC when broken
@@ -34,3 +36,8 @@ persistence:
 effects:
   sounds: true
   particles: true
+
+# Dropped Storage Drives / Range Boosters / Dimensional Cards are always immune to fire, lava, explosions and the void.
+protection:
+  # Also keep them from despawning after 5 minutes (they live until picked up)
+  dropped-items-never-despawn: true

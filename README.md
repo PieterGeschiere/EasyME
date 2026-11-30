@@ -51,6 +51,8 @@ All recipes are shaped 3×3 crafting table recipes:
 - **64k Storage Drive**: Redstone corners, Gold Ingot edges, **16k Drive** center.
 - **256k Storage Drive**: Glowstone corners, Diamond edges, **64k Drive** center.
 - **1M Storage Drive**: Amethyst Shard corners, Netherite Ingot top, Diamond sides, Nether Star bottom, **256k Drive** center.
+- **Wireless Range Booster** *(+64 blocks per booster, up to 16 per Drive Bay)*: Netherite Scrap corners, Eye of Ender top-center, Echo Shards left/right, Diamond Block center, Redstone Block bottom-center.
+- **Dimensional Wireless Card** *(unlimited cross-dimension access for one network)*: Netherite Ingot corners, Nether Stars top/bottom, End Crystals left/right, **Wireless Range Booster** center.
 
 ## Commands & Permissions
 

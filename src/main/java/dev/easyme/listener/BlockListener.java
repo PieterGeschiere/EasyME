@@ -198,7 +198,12 @@ public final class BlockListener implements Listener {
         if (record.isDriveBay()) {
             event.setDropItems(false);
             List<StorageDriveData> detached;
+            int boostersToDrop;
+            boolean dropDimensionalCard;
             try {
+                Optional<MENetwork> netBeforeBreak = networkManager.getNetworkStrict(record.networkId());
+                boostersToDrop = netBeforeBreak.map(MENetwork::rangeBoosters).orElse(0);
+                dropDimensionalCard = netBeforeBreak.map(MENetwork::hasDimensionalCard).orElse(false);
                 guiManager.closeAllForNetwork(record.networkId());
                 detached = networkManager.destroyNetwork(record.networkId(), block);
             } catch (DatabaseException e) {
@@ -214,6 +219,12 @@ public final class BlockListener implements Listener {
             for (StorageDriveData drive : detached) {
                 block.getWorld().dropItemNaturally(dropLoc,
                         itemFactory.createStorageDrive(drive.tier(), drive.driveUuid(), drive.totalStored()));
+            }
+            if (boostersToDrop > 0) {
+                block.getWorld().dropItemNaturally(dropLoc, itemFactory.createRangeBooster(boostersToDrop));
+            }
+            if (dropDimensionalCard) {
+                block.getWorld().dropItemNaturally(dropLoc, itemFactory.createDimensionalCard());
             }
             effects.playDriveBayBroken(player, block.getLocation());
             player.sendActionBar(ItemFactory.text("ME Drive Bay dismantled. All drives dropped safely.", NamedTextColor.YELLOW));
@@ -332,11 +343,21 @@ public final class BlockListener implements Listener {
                 player.sendActionBar(ItemFactory.text("You are not trusted on this ME Network.", NamedTextColor.RED));
                 return;
             }
-            int maxRange = plugin.getConfig().getInt("network.terminal-range", 64);
-            boolean crossDim = plugin.getConfig().getBoolean("network.wireless-cross-dimension", false);
-            if (!network.isWithinRange(player.getLocation(), maxRange, crossDim)) {
+            int baseRange = plugin.getConfig().getInt("network.terminal-range", 64);
+            int bonusPerBooster = plugin.getConfig().getInt("network.range-booster-bonus", 64);
+            boolean hasDimCard = network.hasDimensionalCard();
+            boolean crossDim = hasDimCard || plugin.getConfig().getBoolean("network.wireless-cross-dimension", false);
+            int effectiveRange = hasDimCard || baseRange < 0
+                    ? -1
+                    : baseRange + (network.rangeBoosters() * bonusPerBooster);
+            if (!network.isWithinRange(player.getLocation(), effectiveRange, crossDim)) {
+                effects.playError(player);
+                boolean otherWorld = !player.getWorld().getName().equals(network.worldName());
                 player.sendActionBar(ItemFactory.text(
-                        "Out of wireless range (" + maxRange + " blocks)!", NamedTextColor.RED));
+                        otherWorld
+                                ? "This network is in another dimension. Install a Dimensional Card to reach it."
+                                : "Out of wireless range (" + effectiveRange + " blocks)!",
+                        NamedTextColor.RED));
                 return;
             }
             effects.playOpenTerminal(player, true);

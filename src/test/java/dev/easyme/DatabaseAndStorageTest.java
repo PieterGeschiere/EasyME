@@ -148,6 +148,50 @@ class DatabaseAndStorageTest {
     }
 
     @Test
+    void networkWirelessUpgradesPersistAcrossReload(@TempDir Path tempDir) {
+        Path dbFile = tempDir.resolve("test-upgrades.db");
+        DatabaseManager db = new DatabaseManager("jdbc:sqlite:" + dbFile.toAbsolutePath(), Logger.getLogger("EasyME-Test"));
+        try {
+            UUID networkId = UUID.randomUUID();
+            MENetwork network = new MENetwork(networkId, UUID.randomUUID(), "world", 5, 70, -10);
+            assertTrue(db.insertNetwork(network));
+
+            MENetwork initial = db.loadNetwork(networkId).orElseThrow();
+            assertEquals(0, initial.rangeBoosters());
+            assertFalse(initial.hasDimensionalCard());
+
+            assertTrue(db.updateNetworkUpgrades(networkId, 4, true));
+
+            MENetwork reloaded = db.loadNetwork(networkId).orElseThrow();
+            assertEquals(4, reloaded.rangeBoosters());
+            assertTrue(reloaded.hasDimensionalCard());
+        } finally {
+            db.close();
+        }
+    }
+
+    @Test
+    void oldSchemaIsMigratedWithUpgradeColumns(@TempDir Path tempDir) throws Exception {
+        Path dbFile = tempDir.resolve("old.db");
+        String url = "jdbc:sqlite:" + dbFile.toAbsolutePath();
+        try (java.sql.Connection c = java.sql.DriverManager.getConnection(url); java.sql.Statement st = c.createStatement()) {
+            st.execute("CREATE TABLE networks (network_id TEXT PRIMARY KEY, owner_uuid TEXT NOT NULL, world TEXT NOT NULL, x INT NOT NULL, y INT NOT NULL, z INT NOT NULL)");
+            st.execute("INSERT INTO networks VALUES ('" + UUID.randomUUID() + "', '" + UUID.randomUUID() + "', 'w', 1, 2, 3)");
+        }
+        DatabaseManager db = new DatabaseManager(url, Logger.getLogger("EasyME-Test"));
+        try {
+            UUID id = UUID.randomUUID();
+            assertTrue(db.insertNetwork(new MENetwork(id, UUID.randomUUID(), "w", 9, 9, 9)));
+            assertTrue(db.updateNetworkUpgrades(id, 3, true));
+            assertEquals(3, db.loadNetwork(id).orElseThrow().rangeBoosters());
+        } finally {
+            db.close();
+        }
+        // Re-opening an already-migrated DB must not fail or throw.
+        new DatabaseManager(url, Logger.getLogger("EasyME-Test")).close();
+    }
+
+    @Test
     void networkTrustAndRangeChecks() {
         UUID owner = UUID.randomUUID();
         UUID friend = UUID.randomUUID();

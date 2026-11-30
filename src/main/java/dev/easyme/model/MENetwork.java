@@ -22,6 +22,8 @@ public final class MENetwork {
     private final int z;
     private final Set<UUID> trustedPlayers = new HashSet<>();
     private final Map<Integer, StorageDriveData> drives = new TreeMap<>();
+    private int rangeBoosters;
+    private boolean dimensionalCard;
 
     public MENetwork(UUID networkId, UUID ownerUuid, String worldName, int x, int y, int z) {
         this.networkId = networkId;
@@ -129,6 +131,22 @@ public final class MENetwork {
 
     public int driveCount() {
         return drives.size();
+    }
+
+    public int rangeBoosters() {
+        return rangeBoosters;
+    }
+
+    public void setRangeBoosters(int rangeBoosters) {
+        this.rangeBoosters = Math.max(0, rangeBoosters);
+    }
+
+    public boolean hasDimensionalCard() {
+        return dimensionalCard;
+    }
+
+    public void setDimensionalCard(boolean dimensionalCard) {
+        this.dimensionalCard = dimensionalCard;
     }
 
     public boolean containsItemHash(String itemHash) {

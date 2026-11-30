@@ -28,7 +28,8 @@ import java.util.UUID;
 public final class EasyMECommand implements CommandExecutor, TabCompleter {
     private static final List<String> ITEM_IDS = List.of(
             "drive_bay", "terminal", "wireless_terminal",
-            "drive_16k", "drive_64k", "drive_256k", "drive_1m"
+            "drive_16k", "drive_64k", "drive_256k", "drive_1m",
+            "range_booster", "dimensional_card"
     );
     private static final int MAX_LIST_RESULTS = 20;
 
@@ -108,6 +109,8 @@ public final class EasyMECommand implements CommandExecutor, TabCompleter {
             case "drive_64k" -> createAndRegisterDrive(DriveTier.TIER_64K);
             case "drive_256k" -> createAndRegisterDrive(DriveTier.TIER_256K);
             case "drive_1m" -> createAndRegisterDrive(DriveTier.TIER_1M);
+            case "range_booster" -> itemFactory.createRangeBooster(1);
+            case "dimensional_card" -> itemFactory.createDimensionalCard();
             default -> null;
         };
         if (stack == null) {

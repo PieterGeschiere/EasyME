@@ -24,6 +24,9 @@ public final class ItemFactory {
     public static final Material TERMINAL_MATERIAL = Material.OBSERVER;
     public static final Material WIRELESS_TERMINAL_MATERIAL = Material.RECOVERY_COMPASS;
     public static final Material STORAGE_DRIVE_MATERIAL = Material.DISC_FRAGMENT_5;
+    public static final Material RANGE_BOOSTER_MATERIAL = Material.ECHO_SHARD;
+    public static final Material DIMENSIONAL_CARD_MATERIAL = Material.HEART_OF_THE_SEA;
+    public static final int MAX_RANGE_BOOSTERS = 16;
 
     private final MEKeys keys;
 
@@ -74,6 +77,60 @@ public final class ItemFactory {
         item.setData(DataComponentTypes.ENCHANTMENT_GLINT_OVERRIDE, true);
         updateLinkLore(item, linkedNetworkId, true);
         return item;
+    }
+
+    public ItemStack createRangeBooster(int amount) {
+        ItemStack item = new ItemStack(RANGE_BOOSTER_MATERIAL, Math.clamp(amount, 1, MAX_RANGE_BOOSTERS));
+        ItemMeta meta = item.getItemMeta();
+        meta.displayName(text("Wireless Range Booster", NamedTextColor.AQUA).decorate(TextDecoration.BOLD));
+        meta.lore(List.of(
+                text("Expands Wireless Terminal range for", NamedTextColor.GRAY),
+                text("a single ME Network (+64 blocks each).", NamedTextColor.GRAY),
+                Component.empty(),
+                text("Max per Drive Bay: " + MAX_RANGE_BOOSTERS, NamedTextColor.YELLOW),
+                text("Insert into an ME Drive Bay upgrade slot.", NamedTextColor.DARK_GRAY)
+        ));
+        meta.getPersistentDataContainer().set(keys.itemType, PersistentDataType.STRING, MEItemType.RANGE_BOOSTER.name());
+        item.setItemMeta(meta);
+        item.setData(DataComponentTypes.MAX_STACK_SIZE, MAX_RANGE_BOOSTERS);
+        item.setData(DataComponentTypes.ENCHANTMENT_GLINT_OVERRIDE, true);
+        return item;
+    }
+
+    public ItemStack createDimensionalCard() {
+        ItemStack item = new ItemStack(DIMENSIONAL_CARD_MATERIAL);
+        ItemMeta meta = item.getItemMeta();
+        meta.displayName(text("Dimensional Wireless Card", NamedTextColor.LIGHT_PURPLE).decorate(TextDecoration.BOLD));
+        meta.lore(List.of(
+                text("Unlocks unlimited-range cross-dimension", NamedTextColor.GRAY),
+                text("Wireless Terminal access for this network.", NamedTextColor.GRAY),
+                Component.empty(),
+                text("Insert into an ME Drive Bay upgrade slot.", NamedTextColor.DARK_GRAY)
+        ));
+        meta.getPersistentDataContainer().set(keys.itemType, PersistentDataType.STRING, MEItemType.DIMENSIONAL_CARD.name());
+        item.setItemMeta(meta);
+        item.setData(DataComponentTypes.MAX_STACK_SIZE, 1);
+        item.setData(DataComponentTypes.ENCHANTMENT_GLINT_OVERRIDE, true);
+        return item;
+    }
+
+    /**
+     * Returns a copy safe for GUI display: every EasyME tag is removed so that a display item that ever escapes a
+     * GUI (other plugin, client quirk) is an inert look-alike, never a real drive/booster/card.
+     */
+    public ItemStack asDisplayCopy(ItemStack real) {
+        ItemStack copy = real.clone();
+        ItemMeta meta = copy.getItemMeta();
+        if (meta == null) {
+            return copy;
+        }
+        PersistentDataContainer pdc = meta.getPersistentDataContainer();
+        pdc.remove(keys.itemType);
+        pdc.remove(keys.driveUuid);
+        pdc.remove(keys.driveTier);
+        pdc.remove(keys.linkedNetwork);
+        copy.setItemMeta(meta);
+        return copy;
     }
 
     public ItemStack createStorageDrive(DriveTier tier) {
@@ -213,6 +270,14 @@ public final class ItemFactory {
 
     public boolean isWirelessTerminal(ItemStack item) {
         return getItemType(item).map(t -> t == MEItemType.WIRELESS_TERMINAL).orElse(false);
+    }
+
+    public boolean isRangeBooster(ItemStack item) {
+        return getItemType(item).map(t -> t == MEItemType.RANGE_BOOSTER).orElse(false);
+    }
+
+    public boolean isDimensionalCard(ItemStack item) {
+        return getItemType(item).map(t -> t == MEItemType.DIMENSIONAL_CARD).orElse(false);
     }
 
     public boolean isStorageDrive(ItemStack item) {

@@ -21,6 +21,8 @@ public final class RecipeManager {
     public final NamespacedKey drive64kKey;
     public final NamespacedKey drive256kKey;
     public final NamespacedKey drive1mKey;
+    public final NamespacedKey rangeBoosterKey;
+    public final NamespacedKey dimensionalCardKey;
 
     private final Map<NamespacedKey, UpgradeSpec> upgradeRecipes;
 
@@ -38,6 +40,8 @@ public final class RecipeManager {
         this.drive64kKey = new NamespacedKey(plugin, "drive_64k");
         this.drive256kKey = new NamespacedKey(plugin, "drive_256k");
         this.drive1mKey = new NamespacedKey(plugin, "drive_1m");
+        this.rangeBoosterKey = new NamespacedKey(plugin, "range_booster");
+        this.dimensionalCardKey = new NamespacedKey(plugin, "dimensional_card");
 
         this.upgradeRecipes = Map.of(
                 drive64kKey, new UpgradeSpec(DriveTier.TIER_16K, DriveTier.TIER_64K),
@@ -58,6 +62,7 @@ public final class RecipeManager {
         return recipeKey != null
                 && (drive16kKey.equals(recipeKey)
                 || wirelessTerminalKey.equals(recipeKey)
+                || dimensionalCardKey.equals(recipeKey)
                 || upgradeRecipes.containsKey(recipeKey));
     }
 
@@ -69,6 +74,8 @@ public final class RecipeManager {
         registerDrive64k();
         registerDrive256k();
         registerDrive1m();
+        registerRangeBooster();
+        registerDimensionalCard();
     }
 
     public void unregisterAll() {
@@ -79,6 +86,8 @@ public final class RecipeManager {
         Bukkit.removeRecipe(drive64kKey);
         Bukkit.removeRecipe(drive256kKey);
         Bukkit.removeRecipe(drive1mKey);
+        Bukkit.removeRecipe(rangeBoosterKey);
+        Bukkit.removeRecipe(dimensionalCardKey);
     }
 
     private void registerDriveBay() {
@@ -148,6 +157,27 @@ public final class RecipeManager {
         recipe.setIngredient('D', Material.DIAMOND);
         recipe.setIngredient('C', ItemFactory.STORAGE_DRIVE_MATERIAL);
         recipe.setIngredient('S', Material.NETHER_STAR);
+        Bukkit.addRecipe(recipe);
+    }
+
+    private void registerRangeBooster() {
+        ShapedRecipe recipe = new ShapedRecipe(rangeBoosterKey, itemFactory.createRangeBooster(1));
+        recipe.shape("NEN", "SBS", "NRN");
+        recipe.setIngredient('N', Material.NETHERITE_SCRAP);
+        recipe.setIngredient('E', Material.ENDER_EYE);
+        recipe.setIngredient('S', Material.ECHO_SHARD);
+        recipe.setIngredient('B', Material.DIAMOND_BLOCK);
+        recipe.setIngredient('R', Material.REDSTONE_BLOCK);
+        Bukkit.addRecipe(recipe);
+    }
+
+    private void registerDimensionalCard() {
+        ShapedRecipe recipe = new ShapedRecipe(dimensionalCardKey, itemFactory.createDimensionalCard());
+        recipe.shape("NSN", "CBC", "NSN");
+        recipe.setIngredient('N', Material.NETHERITE_INGOT);
+        recipe.setIngredient('S', Material.NETHER_STAR);
+        recipe.setIngredient('C', Material.END_CRYSTAL);
+        recipe.setIngredient('B', ItemFactory.RANGE_BOOSTER_MATERIAL);
         Bukkit.addRecipe(recipe);
     }
 }

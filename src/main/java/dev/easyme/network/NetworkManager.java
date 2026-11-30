@@ -283,6 +283,25 @@ public final class NetworkManager {
     }
 
     // -------------------------------------------------------------------------
+    // Network Wireless Upgrades
+    // -------------------------------------------------------------------------
+
+    public void setRangeBoosters(MENetwork network, int count) {
+        int clamped = Math.clamp(count, 0, ItemFactory.MAX_RANGE_BOOSTERS);
+        network.setRangeBoosters(clamped);
+        UUID networkId = network.networkId();
+        boolean dim = network.hasDimensionalCard();
+        writer.submit("update-upgrades " + networkId, () -> db.updateNetworkUpgrades(networkId, clamped, dim));
+    }
+
+    public void setDimensionalCard(MENetwork network, boolean installed) {
+        network.setDimensionalCard(installed);
+        UUID networkId = network.networkId();
+        int boosters = network.rangeBoosters();
+        writer.submit("update-upgrades " + networkId, () -> db.updateNetworkUpgrades(networkId, boosters, installed));
+    }
+
+    // -------------------------------------------------------------------------
     // Drive Operations
     // -------------------------------------------------------------------------
 

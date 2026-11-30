@@ -326,8 +326,51 @@ public final class GuiManager implements Listener {
                 if (clicked == null || clicked.getType().isAir()) {
                     return;
                 }
+                // Shift-click Range Booster into Slot 20
+                if (itemFactory.isRangeBooster(clicked)) {
+                    int current = network.rangeBoosters();
+                    int space = ItemFactory.MAX_RANGE_BOOSTERS - current;
+                    if (space <= 0) {
+                        effects.playError(player);
+                        player.sendActionBar(ItemFactory.text(
+                                "Range Booster slot is full (" + ItemFactory.MAX_RANGE_BOOSTERS + "/" + ItemFactory.MAX_RANGE_BOOSTERS + ").",
+                                NamedTextColor.RED));
+                        return;
+                    }
+                    int toAdd = Math.min(space, clicked.getAmount());
+                    networkManager.setRangeBoosters(network, current + toAdd);
+                    int leftover = clicked.getAmount() - toAdd;
+                    if (leftover <= 0) {
+                        event.setCurrentItem(null);
+                    } else {
+                        clicked.setAmount(leftover);
+                        event.setCurrentItem(clicked);
+                    }
+                    effects.playDriveInsert(player, network.location());
+                    refreshNetwork(network.networkId());
+                    return;
+                }
+                // Shift-click Dimensional Card into Slot 24
+                if (itemFactory.isDimensionalCard(clicked)) {
+                    if (network.hasDimensionalCard()) {
+                        effects.playError(player);
+                        player.sendActionBar(ItemFactory.text("A Dimensional Card is already installed.", NamedTextColor.RED));
+                        return;
+                    }
+                    networkManager.setDimensionalCard(network, true);
+                    int leftover = clicked.getAmount() - 1;
+                    if (leftover <= 0) {
+                        event.setCurrentItem(null);
+                    } else {
+                        clicked.setAmount(leftover);
+                        event.setCurrentItem(clicked);
+                    }
+                    effects.playDriveInsert(player, network.location());
+                    refreshNetwork(network.networkId());
+                    return;
+                }
                 if (!itemFactory.isStorageDrive(clicked) || clicked.getAmount() != 1) {
-                    player.sendActionBar(ItemFactory.text("Only Storage Drives can be inserted into a Drive Bay.", NamedTextColor.RED));
+                    player.sendActionBar(ItemFactory.text("Only Storage Drives or Wireless Upgrades can be inserted here.", NamedTextColor.RED));
                     return;
                 }
                 int emptySlot = findFirstEmptyDriveSlot(network);
@@ -358,6 +401,16 @@ public final class GuiManager implements Listener {
 
         if (rawSlot == DriveBayGui.SLOT_TRUST_MANAGER) {
             openTrustManager(player, network);
+            return;
+        }
+
+        if (rawSlot == DriveBayGui.SLOT_RANGE_BOOSTER) {
+            handleRangeBoosterSlotClick(event, player, network);
+            return;
+        }
+
+        if (rawSlot == DriveBayGui.SLOT_DIMENSIONAL_CARD) {
+            handleDimensionalCardSlotClick(event, player, network);
             return;
         }
 
@@ -431,6 +484,112 @@ public final class GuiManager implements Listener {
             effects.playDriveInsert(player, network.location());
             refreshNetwork(network.networkId());
         }
+    }
+
+    private void handleRangeBoosterSlotClick(InventoryClickEvent event, Player player, MENetwork network) {
+        ItemStack cursor = event.getCursor();
+        boolean cursorEmpty = cursor == null || cursor.getType().isAir();
+        int installed = network.rangeBoosters();
+
+        if (cursorEmpty) {
+            if (installed <= 0) {
+                return;
+            }
+            int toTake = event.isRightClick() ? 1 : installed;
+            ItemStack taken = itemFactory.createRangeBooster(toTake);
+            if (event.isShiftClick()) {
+                Map<Integer, ItemStack> overflow = player.getInventory().addItem(taken);
+                int notAdded = overflow.values().stream().mapToInt(ItemStack::getAmount).sum();
+                int actuallyTaken = toTake - notAdded;
+                if (actuallyTaken <= 0) {
+                    effects.playError(player);
+                    player.sendActionBar(ItemFactory.text("Your inventory is full!", NamedTextColor.RED));
+                    return;
+                }
+                networkManager.setRangeBoosters(network, installed - actuallyTaken);
+            } else {
+                networkManager.setRangeBoosters(network, installed - toTake);
+                event.getView().setCursor(taken);
+            }
+            effects.playDriveRemove(player);
+            refreshNetwork(network.networkId());
+            return;
+        }
+
+        if (!itemFactory.isRangeBooster(cursor)) {
+            effects.playError(player);
+            player.sendActionBar(ItemFactory.text("Only Wireless Range Boosters can be placed here.", NamedTextColor.RED));
+            return;
+        }
+        int space = ItemFactory.MAX_RANGE_BOOSTERS - installed;
+        if (space <= 0) {
+            effects.playError(player);
+            player.sendActionBar(ItemFactory.text(
+                    "Range Booster slot is full (" + ItemFactory.MAX_RANGE_BOOSTERS + "/" + ItemFactory.MAX_RANGE_BOOSTERS + ").",
+                    NamedTextColor.RED));
+            return;
+        }
+        int wantToAdd = event.isRightClick() ? 1 : cursor.getAmount();
+        int toAdd = Math.min(space, wantToAdd);
+        networkManager.setRangeBoosters(network, installed + toAdd);
+        int leftover = cursor.getAmount() - toAdd;
+        if (leftover <= 0) {
+            event.getView().setCursor(null);
+        } else {
+            cursor.setAmount(leftover);
+            event.getView().setCursor(cursor);
+        }
+        effects.playDriveInsert(player, network.location());
+        refreshNetwork(network.networkId());
+    }
+
+    private void handleDimensionalCardSlotClick(InventoryClickEvent event, Player player, MENetwork network) {
+        ItemStack cursor = event.getCursor();
+        boolean cursorEmpty = cursor == null || cursor.getType().isAir();
+        boolean installed = network.hasDimensionalCard();
+
+        if (cursorEmpty) {
+            if (!installed) {
+                return;
+            }
+            ItemStack card = itemFactory.createDimensionalCard();
+            if (event.isShiftClick()) {
+                Map<Integer, ItemStack> overflow = player.getInventory().addItem(card);
+                if (!overflow.isEmpty()) {
+                    effects.playError(player);
+                    player.sendActionBar(ItemFactory.text("Your inventory is full!", NamedTextColor.RED));
+                    return;
+                }
+                networkManager.setDimensionalCard(network, false);
+            } else {
+                networkManager.setDimensionalCard(network, false);
+                event.getView().setCursor(card);
+            }
+            effects.playDriveRemove(player);
+            refreshNetwork(network.networkId());
+            return;
+        }
+
+        if (!itemFactory.isDimensionalCard(cursor)) {
+            effects.playError(player);
+            player.sendActionBar(ItemFactory.text("Only a Dimensional Wireless Card can be placed here.", NamedTextColor.RED));
+            return;
+        }
+        if (installed) {
+            effects.playError(player);
+            player.sendActionBar(ItemFactory.text("A Dimensional Wireless Card is already installed.", NamedTextColor.RED));
+            return;
+        }
+        networkManager.setDimensionalCard(network, true);
+        int leftover = cursor.getAmount() - 1;
+        if (leftover <= 0) {
+            event.getView().setCursor(null);
+        } else {
+            cursor.setAmount(leftover);
+            event.getView().setCursor(cursor);
+        }
+        effects.playDriveInsert(player, network.location());
+        refreshNetwork(network.networkId());
     }
 
     private int findFirstEmptyDriveSlot(MENetwork network) {

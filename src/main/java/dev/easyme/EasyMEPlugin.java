@@ -8,6 +8,7 @@ import dev.easyme.item.ItemFactory;
 import dev.easyme.item.MEKeys;
 import dev.easyme.listener.BlockListener;
 import dev.easyme.listener.ChatInputListener;
+import dev.easyme.listener.DriveItemProtectionListener;
 import dev.easyme.network.NetworkManager;
 import dev.easyme.recipe.CraftListener;
 import dev.easyme.recipe.RecipeManager;
@@ -40,6 +41,10 @@ public final class EasyMEPlugin extends JavaPlugin {
         pm.registerEvents(new CraftListener(recipeManager, itemFactory, networkManager, effects), this);
         pm.registerEvents(new BlockListener(this, networkManager, itemFactory, guiManager, effects), this);
         pm.registerEvents(new ChatInputListener(this, guiManager, networkManager, effects), this);
+        DriveItemProtectionListener itemProtection = new DriveItemProtectionListener(
+                this, itemFactory, getConfig().getBoolean("protection.dropped-items-never-despawn", true));
+        pm.registerEvents(itemProtection, this);
+        itemProtection.startRescueTask();
 
         PluginCommand cmd = getCommand("easyme");
         if (cmd != null) {

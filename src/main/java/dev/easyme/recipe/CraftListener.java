@@ -56,6 +56,17 @@ public final class CraftListener implements Listener {
             return;
         }
 
+        // 1b. Handle Dimensional Card recipe: center slot MUST be an actual Wireless Range Booster
+        if (recipeManager.dimensionalCardKey.equals(key)) {
+            ItemStack center = matrix.length > 4 ? matrix[4] : null;
+            if (!itemFactory.isRangeBooster(center) || hasUnexpectedEasyMEItem(matrix, 4)) {
+                inv.setResult(null);
+                return;
+            }
+            inv.setResult(itemFactory.createDimensionalCard());
+            return;
+        }
+
         // 2. Handle Non-Destructive Drive Upgrade recipes
         RecipeManager.UpgradeSpec upgrade = key != null ? recipeManager.getUpgradeSpec(key) : null;
         if (upgrade != null) {

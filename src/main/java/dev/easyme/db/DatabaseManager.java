@@ -114,7 +114,9 @@ public final class DatabaseManager {
                     world %s NOT NULL,
                     x INT NOT NULL,
                     y INT NOT NULL,
-                    z INT NOT NULL
+                    z INT NOT NULL,
+                    range_boosters INT NOT NULL DEFAULT 0,
+                    dimensional_card INT NOT NULL DEFAULT 0
                 )
                 """.formatted(idCol, idCol, worldCol),
                 """
@@ -148,8 +150,23 @@ public final class DatabaseManager {
             for (String sql : ddl) {
                 stmt.execute(sql);
             }
+            // Safe column migrations for pre-existing databases
+            tryAddColumn(stmt, "ALTER TABLE networks ADD COLUMN range_boosters INT NOT NULL DEFAULT 0");
+            tryAddColumn(stmt, "ALTER TABLE networks ADD COLUMN dimensional_card INT NOT NULL DEFAULT 0");
         } catch (SQLException e) {
             throw new IllegalStateException("Failed to initialize EasyME database schema", e);
+        }
+    }
+
+    private void tryAddColumn(Statement stmt, String alterSql) {
+        try {
+            stmt.execute(alterSql);
+        } catch (SQLException e) {
+            String msg = e.getMessage() == null ? "" : e.getMessage().toLowerCase();
+            boolean duplicate = msg.contains("duplicate column") || e.getErrorCode() == 1060;
+            if (!duplicate) {
+                logger.log(Level.SEVERE, "Schema migration failed: " + alterSql, e);
+            }
         }
     }
 
@@ -166,7 +183,7 @@ public final class DatabaseManager {
     public boolean insertNetwork(MENetwork network) {
         // Idempotent so a retried write (commit succeeded but the ack was lost) never fails on the primary key.
         String sql = (sqlite ? "INSERT OR IGNORE" : "INSERT IGNORE")
-                + " INTO networks (network_id, owner_uuid, world, x, y, z) VALUES (?, ?, ?, ?, ?, ?)";
+                + " INTO networks (network_id, owner_uuid, world, x, y, z, range_boosters, dimensional_card) VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
         try (Connection conn = dataSource.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, network.networkId().toString());
             ps.setString(2, network.ownerUuid().toString());
@@ -174,10 +191,26 @@ public final class DatabaseManager {
             ps.setInt(4, network.x());
             ps.setInt(5, network.y());
             ps.setInt(6, network.z());
+            ps.setInt(7, network.rangeBoosters());
+            ps.setInt(8, network.hasDimensionalCard() ? 1 : 0);
             ps.executeUpdate();
             return true;
         } catch (SQLException e) {
             logger.log(Level.SEVERE, "Failed to insert network " + network.networkId(), e);
+            return false;
+        }
+    }
+
+    public boolean updateNetworkUpgrades(UUID networkId, int rangeBoosters, boolean dimensionalCard) {
+        String sql = "UPDATE networks SET range_boosters = ?, dimensional_card = ? WHERE network_id = ?";
+        try (Connection conn = dataSource.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, Math.max(0, rangeBoosters));
+            ps.setInt(2, dimensionalCard ? 1 : 0);
+            ps.setString(3, networkId.toString());
+            ps.executeUpdate();
+            return true;
+        } catch (SQLException e) {
+            logger.log(Level.SEVERE, "Failed to update upgrades for network " + networkId, e);
             return false;
         }
     }
@@ -220,7 +253,7 @@ public final class DatabaseManager {
      * for "network does not exist" (which would delete the network without dropping its drives).
      */
     public Optional<MENetwork> loadNetworkStrict(UUID networkId) throws SQLException {
-        String sql = "SELECT network_id, owner_uuid, world, x, y, z FROM networks WHERE network_id = ?";
+        String sql = "SELECT network_id, owner_uuid, world, x, y, z, range_boosters, dimensional_card FROM networks WHERE network_id = ?";
         try (Connection conn = dataSource.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, networkId.toString());
             try (ResultSet rs = ps.executeQuery()) {
@@ -235,6 +268,8 @@ public final class DatabaseManager {
                         rs.getInt("y"),
                         rs.getInt("z")
                 );
+                network.setRangeBoosters(rs.getInt("range_boosters"));
+                network.setDimensionalCard(rs.getInt("dimensional_card") != 0);
                 loadTrustedInto(conn, network);
                 loadDrivesInto(conn, network);
                 return Optional.of(network);
