@@ -13,12 +13,39 @@ A lightweight, zero-cable, Applied Energistics-inspired digital storage network 
 - **Zero-Cable Linking** — Shift-right-click any placed **ME Drive Bay** with an **ME Terminal** or **Wireless Terminal** to link them. Place Terminals anywhere within range (default: 64 blocks) or access remotely with a Wireless Terminal.
 - **Native Paper 26.3 Search Dialog & Row-Scrolling Terminal** — Per-viewer sessions with multi-word AND search (`#enchant`, `$lore`, `@material` prefixes), 3 sort modes (`Quantity`, `A–Z`, `Item Type`), page & single-row scrolling, Quick-Dump, and live multi-viewer sync.
 - **Block Protection** — ME blocks are protected from pistons, explosions, and hoppers, while behaving like normal chests for player access.
+- **Dropped Item Protection** — Dropped Storage Drives, Range Boosters, and Dimensional Cards are immune to fire, lava, explosions, and the void, and by default never despawn.
+- **Wireless Network Upgrades** — Extend Wireless Terminal range with Range Boosters, or unlock unlimited cross-dimension access with a Dimensional Wireless Card.
+- **FreeRPG Reborn Integration** *(optional)* — Unlock Wireless Auto-Restock through the Building skill. See [FreeRPG Reborn Integration](#freerpg-reborn-integration).
 - **Zero-Config SQLite + Optional MySQL/MariaDB** — Powered by HikariCP with in-memory caching, periodic async flushing, and synchronous flush on shutdown.
 
 ## Requirements
 
 - **Server**: PaperMC 26.3+
 - **Java**: Java 25+
+- **Optional**: [FreeRPG Reborn](https://github.com/PieterGeschiere/Minecraft_FreeRPG) for Wireless Auto-Restock
+
+## FreeRPG Reborn Integration
+
+EasyME connects to [FreeRPG Reborn](https://github.com/PieterGeschiere/Minecraft_FreeRPG) automatically when both plugins are installed. It is a soft dependency: without it, EasyME works normally and only Auto-Restock is unavailable.
+
+**Wireless Auto-Restock** unlocks at **Building level 100**:
+
+1. Link a **Wireless Terminal** to your ME Drive Bay.
+2. Sneak + left-click while holding the terminal to toggle Auto-Restock on or off.
+3. Keep the terminal in your inventory or offhand while building. When you place the last block of a stack, a new stack of that exact block is withdrawn from your network.
+
+Auto-Restock follows the normal wireless range and dimension rules (including Range Boosters and the Dimensional Wireless Card) and does not apply in Creative mode. FreeRPG Reborn also shows your Auto-Restock status in the Building skill tree.
+
+Both settings can be changed in `config.yml`:
+
+```yaml
+integrations:
+  freerpg:
+    enabled: true
+    auto-restock-building-level: 100
+```
+
+> FreeRPG Reborn registers itself as `FreeRPG` on the server, so the startup log and config keys use that name.
 
 ## Building from Source
 
@@ -38,7 +65,7 @@ The shaded plugin JAR is output to `build/libs/EasyME-1.0.0.jar`.
 
 1. Drop `EasyME-1.0.0.jar` into your Paper 26.3 server's `plugins/` folder.
 2. Start the server. SQLite (`plugins/EasyME/easyme.db`) works out of the box with zero configuration.
-3. Optionally edit `plugins/EasyME/config.yml` to switch to MySQL/MariaDB, adjust `network.terminal-range`, enable `network.wireless-cross-dimension`, or tune `persistence.flush-interval-seconds`.
+3. Optionally edit `plugins/EasyME/config.yml` to switch to MySQL/MariaDB, adjust `network.terminal-range`, enable `network.wireless-cross-dimension`, tune `persistence.flush-interval-seconds`, toggle `protection.dropped-items-never-despawn`, or adjust the [FreeRPG Reborn integration](#freerpg-reborn-integration).
 
 ## Crafting Recipes
 
