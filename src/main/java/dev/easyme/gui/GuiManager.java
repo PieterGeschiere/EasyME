@@ -338,7 +338,7 @@ public final class GuiManager implements Listener {
                         clicked.setAmount(leftover);
                         event.setCurrentItem(clicked);
                     }
-                    effects.playDriveInsert(player, network.location());
+                    effects.playRangeBoosterInstall(player, network.location());
                     refreshNetwork(network.networkId());
                     return;
                 }
@@ -357,7 +357,7 @@ public final class GuiManager implements Listener {
                         clicked.setAmount(leftover);
                         event.setCurrentItem(clicked);
                     }
-                    effects.playDriveInsert(player, network.location());
+                    effects.playDimensionalCardInstall(player, network.location());
                     refreshNetwork(network.networkId());
                     return;
                 }
@@ -526,7 +526,7 @@ public final class GuiManager implements Listener {
             cursor.setAmount(leftover);
             event.getView().setCursor(cursor);
         }
-        effects.playDriveInsert(player, network.location());
+        effects.playRangeBoosterInstall(player, network.location());
         refreshNetwork(network.networkId());
     }
 
@@ -575,7 +575,7 @@ public final class GuiManager implements Listener {
             cursor.setAmount(leftover);
             event.getView().setCursor(cursor);
         }
-        effects.playDriveInsert(player, network.location());
+        effects.playDimensionalCardInstall(player, network.location());
         refreshNetwork(network.networkId());
     }
 

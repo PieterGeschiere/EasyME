@@ -110,7 +110,7 @@ public final class EasyMECommand implements CommandExecutor, TabCompleter {
     private void handleGive(CommandSender sender, String[] args) {
         if (args.length < 3) {
             sender.sendMessage(ItemFactory.text(
-                    "Usage: /easyme give <player> <drive_bay|terminal|wireless_terminal|drive_2k|drive_8k|drive_32k|drive_256k>",
+                    "Usage: /easyme give <player> <drive_bay|terminal|wireless_terminal|drive_2k|drive_8k|drive_32k|drive_256k|range_booster|dimensional_card>",
                     NamedTextColor.YELLOW));
             return;
         }

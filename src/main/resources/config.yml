@@ -36,6 +36,8 @@ persistence:
 effects:
   sounds: true
   particles: true
+  # Subtle ambient particles on loaded Drive Bays when a player is nearby
+  ambient-particles: true
 
 # Optional Plugin Integrations
 integrations:

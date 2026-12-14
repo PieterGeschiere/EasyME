@@ -53,6 +53,16 @@ public final class NetworkManager {
     public record WithdrawResult(ItemStack prototype, long amount) {
     }
 
+    public record DriveBayAmbientInfo(
+            String worldName,
+            int x,
+            int y,
+            int z,
+            boolean hasDimensionalCard,
+            boolean hasRangeBoosters
+    ) {
+    }
+
     private final Plugin plugin;
     private final DatabaseManager db;
     private final MEKeys keys;
@@ -151,6 +161,49 @@ public final class NetworkManager {
 
     public boolean isMEBlock(Block block) {
         return getBlockRecord(block).isPresent();
+    }
+
+    /**
+     * Returns lightweight location & upgrade metadata for every known Drive Bay from memory
+     * (main-thread only, zero database queries) for subtle ambient visual effects.
+     */
+    public List<DriveBayAmbientInfo> getDriveBayAmbientInfos() {
+        if (bayLocations.isEmpty()) {
+            return List.of();
+        }
+        List<DriveBayAmbientInfo> result = new ArrayList<>(bayLocations.size());
+        for (Map.Entry<String, UUID> entry : bayLocations.entrySet()) {
+            UUID networkId = entry.getValue();
+            if (destroyedNetworks.contains(networkId)) {
+                continue;
+            }
+            String key = entry.getKey();
+            int s3 = key.lastIndexOf(';');
+            if (s3 <= 0) {
+                continue;
+            }
+            int s2 = key.lastIndexOf(';', s3 - 1);
+            if (s2 <= 0) {
+                continue;
+            }
+            int s1 = key.lastIndexOf(';', s2 - 1);
+            if (s1 <= 0) {
+                continue;
+            }
+            String worldName = key.substring(0, s1);
+            try {
+                int x = Integer.parseInt(key.substring(s1 + 1, s2));
+                int y = Integer.parseInt(key.substring(s2 + 1, s3));
+                int z = Integer.parseInt(key.substring(s3 + 1));
+                MENetwork cached = networkCache.get(networkId);
+                boolean dimCard = cached != null && cached.hasDimensionalCard();
+                boolean boosters = cached != null && cached.rangeBoosters() > 0;
+                result.add(new DriveBayAmbientInfo(worldName, x, y, z, dimCard, boosters));
+            } catch (NumberFormatException ignored) {
+                // Skip malformed location key
+            }
+        }
+        return result;
     }
 
     // -------------------------------------------------------------------------

@@ -21,6 +21,7 @@ public final class EasyMEPlugin extends JavaPlugin {
     private DatabaseManager databaseManager;
     private NetworkManager networkManager;
     private RecipeManager recipeManager;
+    private MEEffects effects;
 
     @Override
     public void onEnable() {
@@ -28,7 +29,7 @@ public final class EasyMEPlugin extends JavaPlugin {
 
         MEKeys keys = new MEKeys(this);
         ItemFactory itemFactory = new ItemFactory(keys);
-        MEEffects effects = new MEEffects(this);
+        this.effects = new MEEffects(this);
         FreeRpgHook freeRpgHook = new FreeRpgHook(this);
 
         this.databaseManager = new DatabaseManager(getDataFolder(), getConfig(), getLogger());
@@ -44,7 +45,7 @@ public final class EasyMEPlugin extends JavaPlugin {
         pm.registerEvents(new CraftListener(recipeManager, itemFactory, networkManager, effects), this);
         pm.registerEvents(new BlockListener(this, networkManager, itemFactory, guiManager, effects), this);
         DriveItemProtectionListener itemProtection = new DriveItemProtectionListener(
-                this, itemFactory, getConfig().getBoolean("protection.dropped-items-never-despawn", true));
+                this, itemFactory, effects, getConfig().getBoolean("protection.dropped-items-never-despawn", true));
         pm.registerEvents(itemProtection, this);
         itemProtection.startRescueTask();
         pm.registerEvents(new AutoRestockListener(this, freeRpgHook, networkManager, itemFactory, guiManager, effects), this);
@@ -58,6 +59,7 @@ public final class EasyMEPlugin extends JavaPlugin {
 
         int flushInterval = getConfig().getInt("persistence.flush-interval-seconds", 5);
         networkManager.startFlushTask(flushInterval);
+        effects.startAmbientTask(networkManager::getDriveBayAmbientInfos);
 
         getLogger().info("EasyME enabled successfully (Database: "
                 + getConfig().getString("database.type", "sqlite") + ").");
@@ -65,6 +67,9 @@ public final class EasyMEPlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (effects != null) {
+            effects.stopAmbientTask();
+        }
         if (recipeManager != null) {
             recipeManager.unregisterAll();
         }

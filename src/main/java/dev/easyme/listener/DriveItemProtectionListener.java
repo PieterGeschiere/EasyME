@@ -1,5 +1,6 @@
 package dev.easyme.listener;
 
+import dev.easyme.effect.MEEffects;
 import dev.easyme.item.ItemFactory;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
@@ -35,12 +36,14 @@ public final class DriveItemProtectionListener implements Listener {
 
     private final Plugin plugin;
     private final ItemFactory itemFactory;
+    private final MEEffects effects;
     private final boolean neverDespawn;
     private final Set<Item> tracked = new HashSet<>();
 
-    public DriveItemProtectionListener(Plugin plugin, ItemFactory itemFactory, boolean neverDespawn) {
+    public DriveItemProtectionListener(Plugin plugin, ItemFactory itemFactory, MEEffects effects, boolean neverDespawn) {
         this.plugin = plugin;
         this.itemFactory = itemFactory;
+        this.effects = effects;
         this.neverDespawn = neverDespawn;
     }
 
@@ -74,8 +77,10 @@ public final class DriveItemProtectionListener implements Listener {
             if (item.getLocation().getY() < world.getMinHeight() - RESCUE_DEPTH_BELOW_MIN) {
                 Location spawn = world.getSpawnLocation();
                 int y = world.getHighestBlockYAt(spawn) + 1;
-                item.teleport(new Location(world, spawn.getX() + 0.5, y, spawn.getZ() + 0.5));
+                Location landing = new Location(world, spawn.getX() + 0.5, y, spawn.getZ() + 0.5);
+                item.teleport(landing);
                 item.setVelocity(new org.bukkit.util.Vector(0, 0, 0));
+                effects.playVoidRescue(landing);
             }
         }
     }

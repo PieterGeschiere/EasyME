@@ -93,11 +93,10 @@ public final class AutoRestockListener implements Listener {
 
         boolean nextState = !itemFactory.isAutoRestockEnabled(hand);
         itemFactory.setAutoRestockEnabled(hand, nextState);
+        effects.playAutoRestockToggle(player, nextState);
         if (nextState) {
-            effects.playSearchApplied(player);
             player.sendActionBar(ItemFactory.text("Wireless Auto-Restock: ON", NamedTextColor.GREEN));
         } else {
-            effects.playSearchCleared(player);
             player.sendActionBar(ItemFactory.text("Wireless Auto-Restock: OFF", NamedTextColor.YELLOW));
         }
     }
@@ -141,6 +140,7 @@ public final class AutoRestockListener implements Listener {
         replacement.setAmount((int) withdrawn.amount());
         EquipmentSlot handSlot = event.getHand();
         UUID networkId = network.networkId();
+        org.bukkit.Location placedLoc = event.getBlockPlaced().getLocation();
 
         guiManager.refreshNetwork(networkId);
 
@@ -182,7 +182,7 @@ public final class AutoRestockListener implements Listener {
                 guiManager.refreshNetwork(networkId);
             }
 
-            effects.playWithdraw(player);
+            effects.playAutoRestock(player, placedLoc);
             player.sendActionBar(ItemFactory.text(
                     "Auto-Restocked ×" + replacement.getAmount() + " from ME Network", NamedTextColor.AQUA));
         });
